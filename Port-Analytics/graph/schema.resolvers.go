@@ -7,18 +7,17 @@ package graph
 
 import (
 	"context"
-	"fmt"
 	"portAnalytics/graph/model"
 )
 
 // Vessels is the resolver for the vessels field.
 func (r *queryResolver) Vessels(ctx context.Context) ([]*model.Vessel, error) {
-	panic(fmt.Errorf("not implemented: Vessels - vessels"))
+
 }
 
 // Vessel is the resolver for the vessel field.
 func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, error) {
-	panic(fmt.Errorf("not implemented: Vessel - vessel"))
+
 }
 
 // Query returns QueryResolver implementation.
