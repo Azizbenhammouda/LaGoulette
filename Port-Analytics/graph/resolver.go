@@ -13,6 +13,18 @@ type Resolver struct {
 }
 
 func NewResolver() *Resolver {
+	berth1 := model.Berth{
+		ID:       "133",
+		Name:     "berth1",
+		Terminal: "01",
+		Capacity: 11,
+	}
+	berth2 := model.Berth{
+		ID:       "134",
+		Name:     "berth2",
+		Terminal: "02",
+		Capacity: 12,
+	}
 	eta1 := "2026-12-01T08:00:00Z"
 	vessel1 := &model.Vessel{
 		Name:      "italianVessel",
@@ -20,12 +32,14 @@ func NewResolver() *Resolver {
 		ImoNumber: "1234",
 		Status:    "ARRIVING",
 		Eta:       &eta1,
+		Berth:     &berth1,
 	}
 	vessel2 := &model.Vessel{
 		Name:      "frenchVessel",
 		ID:        "124",
 		ImoNumber: "1244",
 		Status:    "DOCKED",
+		Berth:     &berth2,
 	}
 	vessel3 := &model.Vessel{
 		Name:      "englishVessel",
@@ -33,6 +47,7 @@ func NewResolver() *Resolver {
 		ImoNumber: "1245",
 		Status:    "DEPARTED",
 	}
+
 	return &Resolver{
 		vessels: []*model.Vessel{vessel1, vessel2, vessel3},
 	}
