@@ -2,6 +2,13 @@
 
 package model
 
+type Berth struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Terminal string `json:"terminal"`
+	Capacity int32  `json:"capacity"`
+}
+
 type Query struct {
 }
 
@@ -12,4 +19,5 @@ type Vessel struct {
 	Flag      *string `json:"flag,omitempty"`
 	Status    string  `json:"status"`
 	Eta       *string `json:"eta,omitempty"`
+	Berth     *Berth  `json:"berth,omitempty"`
 }

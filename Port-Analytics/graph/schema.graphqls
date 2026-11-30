@@ -5,6 +5,13 @@ type Vessel{
   flag:String
   status:String!
   eta:String
+  berth:Berth
+}
+type Berth{
+  id:ID!
+  name:String!
+  terminal:String!
+  capacity:Int!
 }
 type Query{
   vessels:[Vessel!]!

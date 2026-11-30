@@ -21,9 +21,7 @@ func main() {
 	if port == "" {
 		port = defaultPort
 	}
-
 	srv := handler.New(graph.NewExecutableSchema(graph.Config{Resolvers: graph.NewResolver()}))
-
 	srv.AddTransport(transport.Options{})
 	srv.AddTransport(transport.GET{})
 	srv.AddTransport(transport.POST{})

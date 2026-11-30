@@ -12,12 +12,17 @@ import (
 
 // Vessels is the resolver for the vessels field.
 func (r *queryResolver) Vessels(ctx context.Context) ([]*model.Vessel, error) {
-
+	return r.vessels, nil
 }
 
 // Vessel is the resolver for the vessel field.
 func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, error) {
-
+	for _, vessel := range r.vessels {
+		if vessel.ID == id {
+			return vessel, nil
+		}
+	}
+	return nil, nil
 }
 
 // Query returns QueryResolver implementation.
