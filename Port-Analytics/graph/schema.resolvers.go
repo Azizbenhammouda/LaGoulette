@@ -7,7 +7,10 @@ package graph
 
 import (
 	"context"
+	"fmt"
 	"portAnalytics/graph/model"
+	"sort"
+	"strings"
 )
 
 // Vessels is the resolver for the vessels field.
@@ -17,15 +20,165 @@ func (r *queryResolver) Vessels(ctx context.Context) ([]*model.Vessel, error) {
 
 // Vessel is the resolver for the vessel field.
 func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, error) {
-	for _, vessel := range r.vessels {
-		if vessel.ID == id {
-			return vessel, nil
+	for _, v := range r.vessels {
+		if v.ID == id {
+			return v, nil
 		}
 	}
 	return nil, nil
 }
 
+// Alerts is the resolver for the alerts field.
+func (r *queryResolver) Alerts(ctx context.Context) ([]*model.OperationalAlert, error) {
+	result := make([]*model.OperationalAlert, 0)
+	for _, alerts := range r.alerts {
+		for _, alert := range alerts {
+			if strings.EqualFold(alert.Status, "ACTIVE") {
+				result = append(result, alert)
+			}
+		}
+	}
+	sort.Slice(result, func(i, j int) bool {
+		return result[i].ID < result[j].ID
+	})
+	return result, nil
+}
+
+// Analytics is the resolver for the analytics field.
+func (r *queryResolver) Analytics(ctx context.Context) (*model.PortAnalytics, error) {
+	analytics := &model.PortAnalytics{
+		VesselCount:         int32(len(r.vessels)),
+		TerminalCongestion:  make([]*model.TerminalCongestion, 0),
+		ContainerProcessing: make([]*model.ContainerStatusCount, 0),
+	}
+
+	for _, vessel := range r.vessels {
+		switch strings.ToUpper(vessel.Status) {
+		case "ARRIVING":
+			analytics.ArrivingVessels++
+		case "DOCKED":
+			analytics.DockedVessels++
+		case "DEPARTED":
+			analytics.DepartedVessels++
+		}
+	}
+
+	containerCounts := make(map[string]int32)
+	for _, containers := range r.containers {
+		analytics.ContainerCount += int32(len(containers))
+		for _, container := range containers {
+			status := strings.ToUpper(container.Status)
+			containerCounts[status]++
+		}
+	}
+	statuses := make([]string, 0, len(containerCounts))
+	for status := range containerCounts {
+		statuses = append(statuses, status)
+	}
+	sort.Strings(statuses)
+	for _, status := range statuses {
+		analytics.ContainerProcessing = append(analytics.ContainerProcessing, &model.ContainerStatusCount{
+			Status: status,
+			Count:  containerCounts[status],
+		})
+	}
+
+	terminalBerths := make(map[string][]*model.Berth)
+	for _, berth := range r.berths {
+		terminalBerths[berth.Terminal] = append(terminalBerths[berth.Terminal], berth)
+	}
+	terminals := make([]string, 0, len(terminalBerths))
+	for terminal := range terminalBerths {
+		terminals = append(terminals, terminal)
+	}
+	sort.Strings(terminals)
+	for _, terminal := range terminals {
+		berths := terminalBerths[terminal]
+		congestion := &model.TerminalCongestion{
+			Terminal:    terminal,
+			TotalBerths: int32(len(berths)),
+		}
+		for _, berth := range berths {
+			if strings.EqualFold(berth.Status, "occupied") {
+				congestion.OccupiedBerths++
+			}
+		}
+		if congestion.TotalBerths > 0 {
+			congestion.OccupancyRate = float64(congestion.OccupiedBerths) / float64(congestion.TotalBerths) * 100
+		}
+		analytics.TerminalCongestion = append(analytics.TerminalCongestion, congestion)
+	}
+
+	return analytics, nil
+}
+
+// Containers is the resolver for the containers field.
+func (r *vesselResolver) Containers(ctx context.Context, obj *model.Vessel) ([]*model.Container, error) {
+	containers := r.containers[obj.ID]
+	if containers == nil {
+		return []*model.Container{}, nil
+	}
+	return containers, nil
+}
+
+// ContainerCount is the resolver for the containerCount field.
+func (r *vesselResolver) ContainerCount(ctx context.Context, obj *model.Vessel) (int32, error) {
+	return int32(len(r.containers[obj.ID])), nil
+}
+
+// CustomsClearance is the resolver for the customsClearance field.
+func (r *vesselResolver) CustomsClearance(ctx context.Context, obj *model.Vessel) (string, error) {
+	cs := r.containers[obj.ID]
+	if len(cs) == 0 {
+		return "NONE", nil
+	}
+	cleared := 0
+	for _, c := range cs {
+		switch strings.ToUpper(c.CustomsStatus) {
+		case "CLEARED":
+			cleared++
+		case "PENDING":
+		default:
+			return "", fmt.Errorf("unsupported customs status %q for container %s", c.CustomsStatus, c.ID)
+		}
+	}
+	switch cleared {
+	case 0:
+		return "PENDING", nil
+	case len(cs):
+		return "CLEARED", nil
+	default:
+		return "PARTIAL", nil
+	}
+}
+
+// Trucks is the resolver for the trucks field.
+func (r *vesselResolver) Trucks(ctx context.Context, obj *model.Vessel) ([]*model.TruckAppointment, error) {
+	result := make([]*model.TruckAppointment, 0)
+	for _, c := range r.containers[obj.ID] {
+		result = append(result, r.trucks[c.ID]...)
+	}
+	return result, nil
+}
+
+// Alerts is the resolver for the alerts field.
+func (r *vesselResolver) Alerts(ctx context.Context, obj *model.Vessel) ([]*model.OperationalAlert, error) {
+	result := make([]*model.OperationalAlert, 0)
+	for _, alert := range r.alerts[obj.ID] {
+		if strings.EqualFold(alert.Status, "ACTIVE") {
+			result = append(result, alert)
+		}
+	}
+	return result, nil
+}
+
 // Query returns QueryResolver implementation.
 func (r *Resolver) Query() QueryResolver { return &queryResolver{r} }
 
-type queryResolver struct{ *Resolver }
+// Vessel returns VesselResolver implementation.
+func (r *Resolver) Vessel() VesselResolver { return &vesselResolver{r} }
+
+type (
+	queryResolver  struct{ *Resolver }
+	vesselResolver struct{ *Resolver }
+)

@@ -1,19 +1,78 @@
-type Vessel{
+type Vessel {
   id: ID!
   name: String!
-  imoNumber:String!
-  flag:String
-  status:String!
-  eta:String
-  berth:Berth
+  imoNumber: String!
+  flag: String
+  vesselType: String
+  status: String!
+  eta: String
+  departure: String
+  berth: Berth
+  containers: [Container!]!
+  containerCount: Int!
+  customsClearance: String!
+  trucks: [TruckAppointment!]!
+  alerts: [OperationalAlert!]!
 }
-type Berth{
-  id:ID!
-  name:String!
-  terminal:String!
-  capacity:Int!
+
+type Berth {
+  id: ID!
+  name: String!
+  terminal: String!
+  status: String!
 }
-type Query{
-  vessels:[Vessel!]!
+
+type Container {
+  id: ID!
+  containerNumber: String!
+  cargoType: String!
+  status: String!
+  customsStatus: String!
+}
+
+type TruckAppointment {
+  id: ID!
+  containerId: ID!
+  truckPlate: String!
+  driverName: String!
+  scheduledAt: String!
+  status: String!
+}
+
+type OperationalAlert {
+  id: ID!
+  vesselId: ID
+  message: String!
+  severity: String!
+  status: String!
+  createdAt: String!
+}
+
+type TerminalCongestion {
+  terminal: String!
+  occupiedBerths: Int!
+  totalBerths: Int!
+  occupancyRate: Float!
+}
+
+type ContainerStatusCount {
+  status: String!
+  count: Int!
+}
+
+type PortAnalytics {
+  vesselCount: Int!
+  arrivingVessels: Int!
+  dockedVessels: Int!
+  departedVessels: Int!
+  containerCount: Int!
+  terminalCongestion: [TerminalCongestion!]!
+  containerProcessing: [ContainerStatusCount!]!
+}
+
+type Query {
+  vessels: [Vessel!]!
   vessel(id: ID!): Vessel
+  alerts: [OperationalAlert!]!
+  analytics: PortAnalytics!
 }

@@ -6,18 +6,73 @@ type Berth struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	Terminal string `json:"terminal"`
-	Capacity int32  `json:"capacity"`
+	Status   string `json:"status"`
+}
+
+type Container struct {
+	ID              string `json:"id"`
+	ContainerNumber string `json:"containerNumber"`
+	CargoType       string `json:"cargoType"`
+	Status          string `json:"status"`
+	CustomsStatus   string `json:"customsStatus"`
+}
+
+type ContainerStatusCount struct {
+	Status string `json:"status"`
+	Count  int32  `json:"count"`
+}
+
+type OperationalAlert struct {
+	ID        string  `json:"id"`
+	VesselID  *string `json:"vesselId,omitempty"`
+	Message   string  `json:"message"`
+	Severity  string  `json:"severity"`
+	Status    string  `json:"status"`
+	CreatedAt string  `json:"createdAt"`
+}
+
+type PortAnalytics struct {
+	VesselCount         int32                   `json:"vesselCount"`
+	ArrivingVessels     int32                   `json:"arrivingVessels"`
+	DockedVessels       int32                   `json:"dockedVessels"`
+	DepartedVessels     int32                   `json:"departedVessels"`
+	ContainerCount      int32                   `json:"containerCount"`
+	TerminalCongestion  []*TerminalCongestion   `json:"terminalCongestion"`
+	ContainerProcessing []*ContainerStatusCount `json:"containerProcessing"`
 }
 
 type Query struct {
 }
 
+type TerminalCongestion struct {
+	Terminal       string  `json:"terminal"`
+	OccupiedBerths int32   `json:"occupiedBerths"`
+	TotalBerths    int32   `json:"totalBerths"`
+	OccupancyRate  float64 `json:"occupancyRate"`
+}
+
+type TruckAppointment struct {
+	ID          string `json:"id"`
+	ContainerID string `json:"containerId"`
+	TruckPlate  string `json:"truckPlate"`
+	DriverName  string `json:"driverName"`
+	ScheduledAt string `json:"scheduledAt"`
+	Status      string `json:"status"`
+}
+
 type Vessel struct {
-	ID        string  `json:"id"`
-	Name      string  `json:"name"`
-	ImoNumber string  `json:"imoNumber"`
-	Flag      *string `json:"flag,omitempty"`
-	Status    string  `json:"status"`
-	Eta       *string `json:"eta,omitempty"`
-	Berth     *Berth  `json:"berth,omitempty"`
+	ID               string              `json:"id"`
+	Name             string              `json:"name"`
+	ImoNumber        string              `json:"imoNumber"`
+	Flag             *string             `json:"flag,omitempty"`
+	VesselType       *string             `json:"vesselType,omitempty"`
+	Status           string              `json:"status"`
+	Eta              *string             `json:"eta,omitempty"`
+	Departure        *string             `json:"departure,omitempty"`
+	Berth            *Berth              `json:"berth,omitempty"`
+	Containers       []*Container        `json:"containers"`
+	ContainerCount   int32               `json:"containerCount"`
+	CustomsClearance string              `json:"customsClearance"`
+	Trucks           []*TruckAppointment `json:"trucks"`
+	Alerts           []*OperationalAlert `json:"alerts"`
 }

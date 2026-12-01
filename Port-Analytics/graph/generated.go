@@ -29,6 +29,7 @@ type Config = graphql.Config[ResolverRoot, DirectiveRoot, ComplexityRoot]
 
 type ResolverRoot interface {
 	Query() QueryResolver
+	Vessel() VesselResolver
 }
 
 type DirectiveRoot struct {
@@ -36,25 +37,82 @@ type DirectiveRoot struct {
 
 type ComplexityRoot struct {
 	Berth struct {
-		Capacity func(childComplexity int) int
 		ID       func(childComplexity int) int
 		Name     func(childComplexity int) int
+		Status   func(childComplexity int) int
 		Terminal func(childComplexity int) int
 	}
 
+	Container struct {
+		CargoType       func(childComplexity int) int
+		ContainerNumber func(childComplexity int) int
+		CustomsStatus   func(childComplexity int) int
+		ID              func(childComplexity int) int
+		Status          func(childComplexity int) int
+	}
+
+	ContainerStatusCount struct {
+		Count  func(childComplexity int) int
+		Status func(childComplexity int) int
+	}
+
+	OperationalAlert struct {
+		CreatedAt func(childComplexity int) int
+		ID        func(childComplexity int) int
+		Message   func(childComplexity int) int
+		Severity  func(childComplexity int) int
+		Status    func(childComplexity int) int
+		VesselID  func(childComplexity int) int
+	}
+
+	PortAnalytics struct {
+		ArrivingVessels     func(childComplexity int) int
+		ContainerCount      func(childComplexity int) int
+		ContainerProcessing func(childComplexity int) int
+		DepartedVessels     func(childComplexity int) int
+		DockedVessels       func(childComplexity int) int
+		TerminalCongestion  func(childComplexity int) int
+		VesselCount         func(childComplexity int) int
+	}
+
 	Query struct {
-		Vessel  func(childComplexity int, id string) int
-		Vessels func(childComplexity int) int
+		Alerts    func(childComplexity int) int
+		Analytics func(childComplexity int) int
+		Vessel    func(childComplexity int, id string) int
+		Vessels   func(childComplexity int) int
+	}
+
+	TerminalCongestion struct {
+		OccupancyRate  func(childComplexity int) int
+		OccupiedBerths func(childComplexity int) int
+		Terminal       func(childComplexity int) int
+		TotalBerths    func(childComplexity int) int
+	}
+
+	TruckAppointment struct {
+		ContainerID func(childComplexity int) int
+		DriverName  func(childComplexity int) int
+		ID          func(childComplexity int) int
+		ScheduledAt func(childComplexity int) int
+		Status      func(childComplexity int) int
+		TruckPlate  func(childComplexity int) int
 	}
 
 	Vessel struct {
-		Berth     func(childComplexity int) int
-		Eta       func(childComplexity int) int
-		Flag      func(childComplexity int) int
-		ID        func(childComplexity int) int
-		ImoNumber func(childComplexity int) int
-		Name      func(childComplexity int) int
-		Status    func(childComplexity int) int
+		Alerts           func(childComplexity int) int
+		Berth            func(childComplexity int) int
+		ContainerCount   func(childComplexity int) int
+		Containers       func(childComplexity int) int
+		CustomsClearance func(childComplexity int) int
+		Departure        func(childComplexity int) int
+		Eta              func(childComplexity int) int
+		Flag             func(childComplexity int) int
+		ID               func(childComplexity int) int
+		ImoNumber        func(childComplexity int) int
+		Name             func(childComplexity int) int
+		Status           func(childComplexity int) int
+		Trucks           func(childComplexity int) int
+		VesselType       func(childComplexity int) int
 	}
 }
 
@@ -65,6 +123,15 @@ type ComplexityRoot struct {
 type QueryResolver interface {
 	Vessels(ctx context.Context) ([]*model.Vessel, error)
 	Vessel(ctx context.Context, id string) (*model.Vessel, error)
+	Alerts(ctx context.Context) ([]*model.OperationalAlert, error)
+	Analytics(ctx context.Context) (*model.PortAnalytics, error)
+}
+type VesselResolver interface {
+	Containers(ctx context.Context, obj *model.Vessel) ([]*model.Container, error)
+	ContainerCount(ctx context.Context, obj *model.Vessel) (int32, error)
+	CustomsClearance(ctx context.Context, obj *model.Vessel) (string, error)
+	Trucks(ctx context.Context, obj *model.Vessel) ([]*model.TruckAppointment, error)
+	Alerts(ctx context.Context, obj *model.Vessel) ([]*model.OperationalAlert, error)
 }
 
 // endregion ************************** generated!.gotpl **************************
@@ -85,12 +152,6 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 	_ = ec
 	switch typeName + "." + field {
 
-	case "Berth.capacity":
-		if e.ComplexityRoot.Berth.Capacity == nil {
-			break
-		}
-
-		return e.ComplexityRoot.Berth.Capacity(childComplexity), true
 	case "Berth.id":
 		if e.ComplexityRoot.Berth.ID == nil {
 			break
@@ -103,12 +164,155 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Berth.Name(childComplexity), true
+	case "Berth.status":
+		if e.ComplexityRoot.Berth.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Berth.Status(childComplexity), true
 	case "Berth.terminal":
 		if e.ComplexityRoot.Berth.Terminal == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Berth.Terminal(childComplexity), true
+
+	case "Container.cargoType":
+		if e.ComplexityRoot.Container.CargoType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Container.CargoType(childComplexity), true
+	case "Container.containerNumber":
+		if e.ComplexityRoot.Container.ContainerNumber == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Container.ContainerNumber(childComplexity), true
+	case "Container.customsStatus":
+		if e.ComplexityRoot.Container.CustomsStatus == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Container.CustomsStatus(childComplexity), true
+	case "Container.id":
+		if e.ComplexityRoot.Container.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Container.ID(childComplexity), true
+	case "Container.status":
+		if e.ComplexityRoot.Container.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Container.Status(childComplexity), true
+
+	case "ContainerStatusCount.count":
+		if e.ComplexityRoot.ContainerStatusCount.Count == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContainerStatusCount.Count(childComplexity), true
+	case "ContainerStatusCount.status":
+		if e.ComplexityRoot.ContainerStatusCount.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.ContainerStatusCount.Status(childComplexity), true
+
+	case "OperationalAlert.createdAt":
+		if e.ComplexityRoot.OperationalAlert.CreatedAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationalAlert.CreatedAt(childComplexity), true
+	case "OperationalAlert.id":
+		if e.ComplexityRoot.OperationalAlert.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationalAlert.ID(childComplexity), true
+	case "OperationalAlert.message":
+		if e.ComplexityRoot.OperationalAlert.Message == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationalAlert.Message(childComplexity), true
+	case "OperationalAlert.severity":
+		if e.ComplexityRoot.OperationalAlert.Severity == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationalAlert.Severity(childComplexity), true
+	case "OperationalAlert.status":
+		if e.ComplexityRoot.OperationalAlert.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationalAlert.Status(childComplexity), true
+	case "OperationalAlert.vesselId":
+		if e.ComplexityRoot.OperationalAlert.VesselID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.OperationalAlert.VesselID(childComplexity), true
+
+	case "PortAnalytics.arrivingVessels":
+		if e.ComplexityRoot.PortAnalytics.ArrivingVessels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.ArrivingVessels(childComplexity), true
+	case "PortAnalytics.containerCount":
+		if e.ComplexityRoot.PortAnalytics.ContainerCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.ContainerCount(childComplexity), true
+	case "PortAnalytics.containerProcessing":
+		if e.ComplexityRoot.PortAnalytics.ContainerProcessing == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.ContainerProcessing(childComplexity), true
+	case "PortAnalytics.departedVessels":
+		if e.ComplexityRoot.PortAnalytics.DepartedVessels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.DepartedVessels(childComplexity), true
+	case "PortAnalytics.dockedVessels":
+		if e.ComplexityRoot.PortAnalytics.DockedVessels == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.DockedVessels(childComplexity), true
+	case "PortAnalytics.terminalCongestion":
+		if e.ComplexityRoot.PortAnalytics.TerminalCongestion == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.TerminalCongestion(childComplexity), true
+	case "PortAnalytics.vesselCount":
+		if e.ComplexityRoot.PortAnalytics.VesselCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.PortAnalytics.VesselCount(childComplexity), true
+
+	case "Query.alerts":
+		if e.ComplexityRoot.Query.Alerts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Alerts(childComplexity), true
+	case "Query.analytics":
+		if e.ComplexityRoot.Query.Analytics == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Query.Analytics(childComplexity), true
 
 	case "Query.vessel":
 		if e.ComplexityRoot.Query.Vessel == nil {
@@ -128,12 +332,104 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 
 		return e.ComplexityRoot.Query.Vessels(childComplexity), true
 
+	case "TerminalCongestion.occupancyRate":
+		if e.ComplexityRoot.TerminalCongestion.OccupancyRate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TerminalCongestion.OccupancyRate(childComplexity), true
+	case "TerminalCongestion.occupiedBerths":
+		if e.ComplexityRoot.TerminalCongestion.OccupiedBerths == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TerminalCongestion.OccupiedBerths(childComplexity), true
+	case "TerminalCongestion.terminal":
+		if e.ComplexityRoot.TerminalCongestion.Terminal == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TerminalCongestion.Terminal(childComplexity), true
+	case "TerminalCongestion.totalBerths":
+		if e.ComplexityRoot.TerminalCongestion.TotalBerths == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TerminalCongestion.TotalBerths(childComplexity), true
+
+	case "TruckAppointment.containerId":
+		if e.ComplexityRoot.TruckAppointment.ContainerID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TruckAppointment.ContainerID(childComplexity), true
+	case "TruckAppointment.driverName":
+		if e.ComplexityRoot.TruckAppointment.DriverName == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TruckAppointment.DriverName(childComplexity), true
+	case "TruckAppointment.id":
+		if e.ComplexityRoot.TruckAppointment.ID == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TruckAppointment.ID(childComplexity), true
+	case "TruckAppointment.scheduledAt":
+		if e.ComplexityRoot.TruckAppointment.ScheduledAt == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TruckAppointment.ScheduledAt(childComplexity), true
+	case "TruckAppointment.status":
+		if e.ComplexityRoot.TruckAppointment.Status == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TruckAppointment.Status(childComplexity), true
+	case "TruckAppointment.truckPlate":
+		if e.ComplexityRoot.TruckAppointment.TruckPlate == nil {
+			break
+		}
+
+		return e.ComplexityRoot.TruckAppointment.TruckPlate(childComplexity), true
+
+	case "Vessel.alerts":
+		if e.ComplexityRoot.Vessel.Alerts == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.Alerts(childComplexity), true
 	case "Vessel.berth":
 		if e.ComplexityRoot.Vessel.Berth == nil {
 			break
 		}
 
 		return e.ComplexityRoot.Vessel.Berth(childComplexity), true
+	case "Vessel.containerCount":
+		if e.ComplexityRoot.Vessel.ContainerCount == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.ContainerCount(childComplexity), true
+	case "Vessel.containers":
+		if e.ComplexityRoot.Vessel.Containers == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.Containers(childComplexity), true
+	case "Vessel.customsClearance":
+		if e.ComplexityRoot.Vessel.CustomsClearance == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.CustomsClearance(childComplexity), true
+	case "Vessel.departure":
+		if e.ComplexityRoot.Vessel.Departure == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.Departure(childComplexity), true
 	case "Vessel.eta":
 		if e.ComplexityRoot.Vessel.Eta == nil {
 			break
@@ -170,6 +466,18 @@ func (e *executableSchema) Complexity(ctx context.Context, typeName, field strin
 		}
 
 		return e.ComplexityRoot.Vessel.Status(childComplexity), true
+	case "Vessel.trucks":
+		if e.ComplexityRoot.Vessel.Trucks == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.Trucks(childComplexity), true
+	case "Vessel.vesselType":
+		if e.ComplexityRoot.Vessel.VesselType == nil {
+			break
+		}
+
+		return e.ComplexityRoot.Vessel.VesselType(childComplexity), true
 
 	}
 	return 0, false
@@ -267,10 +575,106 @@ func (ec *executionContext) childFields_Berth(ctx context.Context, field graphql
 		return ec.fieldContext_Berth_name(ctx, field)
 	case "terminal":
 		return ec.fieldContext_Berth_terminal(ctx, field)
-	case "capacity":
-		return ec.fieldContext_Berth_capacity(ctx, field)
+	case "status":
+		return ec.fieldContext_Berth_status(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Berth", field.Name)
+}
+
+func (ec *executionContext) childFields_Container(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_Container_id(ctx, field)
+	case "containerNumber":
+		return ec.fieldContext_Container_containerNumber(ctx, field)
+	case "cargoType":
+		return ec.fieldContext_Container_cargoType(ctx, field)
+	case "status":
+		return ec.fieldContext_Container_status(ctx, field)
+	case "customsStatus":
+		return ec.fieldContext_Container_customsStatus(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type Container", field.Name)
+}
+
+func (ec *executionContext) childFields_ContainerStatusCount(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "status":
+		return ec.fieldContext_ContainerStatusCount_status(ctx, field)
+	case "count":
+		return ec.fieldContext_ContainerStatusCount_count(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type ContainerStatusCount", field.Name)
+}
+
+func (ec *executionContext) childFields_OperationalAlert(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_OperationalAlert_id(ctx, field)
+	case "vesselId":
+		return ec.fieldContext_OperationalAlert_vesselId(ctx, field)
+	case "message":
+		return ec.fieldContext_OperationalAlert_message(ctx, field)
+	case "severity":
+		return ec.fieldContext_OperationalAlert_severity(ctx, field)
+	case "status":
+		return ec.fieldContext_OperationalAlert_status(ctx, field)
+	case "createdAt":
+		return ec.fieldContext_OperationalAlert_createdAt(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type OperationalAlert", field.Name)
+}
+
+func (ec *executionContext) childFields_PortAnalytics(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "vesselCount":
+		return ec.fieldContext_PortAnalytics_vesselCount(ctx, field)
+	case "arrivingVessels":
+		return ec.fieldContext_PortAnalytics_arrivingVessels(ctx, field)
+	case "dockedVessels":
+		return ec.fieldContext_PortAnalytics_dockedVessels(ctx, field)
+	case "departedVessels":
+		return ec.fieldContext_PortAnalytics_departedVessels(ctx, field)
+	case "containerCount":
+		return ec.fieldContext_PortAnalytics_containerCount(ctx, field)
+	case "terminalCongestion":
+		return ec.fieldContext_PortAnalytics_terminalCongestion(ctx, field)
+	case "containerProcessing":
+		return ec.fieldContext_PortAnalytics_containerProcessing(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type PortAnalytics", field.Name)
+}
+
+func (ec *executionContext) childFields_TerminalCongestion(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "terminal":
+		return ec.fieldContext_TerminalCongestion_terminal(ctx, field)
+	case "occupiedBerths":
+		return ec.fieldContext_TerminalCongestion_occupiedBerths(ctx, field)
+	case "totalBerths":
+		return ec.fieldContext_TerminalCongestion_totalBerths(ctx, field)
+	case "occupancyRate":
+		return ec.fieldContext_TerminalCongestion_occupancyRate(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TerminalCongestion", field.Name)
+}
+
+func (ec *executionContext) childFields_TruckAppointment(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+	switch field.Name {
+	case "id":
+		return ec.fieldContext_TruckAppointment_id(ctx, field)
+	case "containerId":
+		return ec.fieldContext_TruckAppointment_containerId(ctx, field)
+	case "truckPlate":
+		return ec.fieldContext_TruckAppointment_truckPlate(ctx, field)
+	case "driverName":
+		return ec.fieldContext_TruckAppointment_driverName(ctx, field)
+	case "scheduledAt":
+		return ec.fieldContext_TruckAppointment_scheduledAt(ctx, field)
+	case "status":
+		return ec.fieldContext_TruckAppointment_status(ctx, field)
+	}
+	return nil, fmt.Errorf("no field named %q was found under type TruckAppointment", field.Name)
 }
 
 func (ec *executionContext) childFields_Vessel(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
@@ -283,12 +687,26 @@ func (ec *executionContext) childFields_Vessel(ctx context.Context, field graphq
 		return ec.fieldContext_Vessel_imoNumber(ctx, field)
 	case "flag":
 		return ec.fieldContext_Vessel_flag(ctx, field)
+	case "vesselType":
+		return ec.fieldContext_Vessel_vesselType(ctx, field)
 	case "status":
 		return ec.fieldContext_Vessel_status(ctx, field)
 	case "eta":
 		return ec.fieldContext_Vessel_eta(ctx, field)
+	case "departure":
+		return ec.fieldContext_Vessel_departure(ctx, field)
 	case "berth":
 		return ec.fieldContext_Vessel_berth(ctx, field)
+	case "containers":
+		return ec.fieldContext_Vessel_containers(ctx, field)
+	case "containerCount":
+		return ec.fieldContext_Vessel_containerCount(ctx, field)
+	case "customsClearance":
+		return ec.fieldContext_Vessel_customsClearance(ctx, field)
+	case "trucks":
+		return ec.fieldContext_Vessel_trucks(ctx, field)
+	case "alerts":
+		return ec.fieldContext_Vessel_alerts(ctx, field)
 	}
 	return nil, fmt.Errorf("no field named %q was found under type Vessel", field.Name)
 }
@@ -580,16 +998,177 @@ func (ec *executionContext) fieldContext_Berth_terminal(_ context.Context, field
 	return graphql.NewScalarFieldContext("Berth", field, false, false, "String")
 }
 
-func (ec *executionContext) _Berth_capacity(ctx context.Context, field graphql.CollectedField, obj *model.Berth) (ret graphql.Marshaler) {
+func (ec *executionContext) _Berth_status(ctx context.Context, field graphql.CollectedField, obj *model.Berth) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
 		ec.OperationContext,
 		field,
 		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
-			return ec.fieldContext_Berth_capacity(ctx, field)
+			return ec.fieldContext_Berth_status(ctx, field)
 		},
 		func(ctx context.Context) (any, error) {
-			return obj.Capacity, nil
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Berth_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Berth", field, false, false, "String")
+}
+
+func (ec *executionContext) _Container_id(ctx context.Context, field graphql.CollectedField, obj *model.Container) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Container_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Container_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Container", field, false, false, "ID")
+}
+
+func (ec *executionContext) _Container_containerNumber(ctx context.Context, field graphql.CollectedField, obj *model.Container) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Container_containerNumber(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerNumber, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Container_containerNumber(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Container", field, false, false, "String")
+}
+
+func (ec *executionContext) _Container_cargoType(ctx context.Context, field graphql.CollectedField, obj *model.Container) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Container_cargoType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CargoType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Container_cargoType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Container", field, false, false, "String")
+}
+
+func (ec *executionContext) _Container_status(ctx context.Context, field graphql.CollectedField, obj *model.Container) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Container_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Container_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Container", field, false, false, "String")
+}
+
+func (ec *executionContext) _Container_customsStatus(ctx context.Context, field graphql.CollectedField, obj *model.Container) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Container_customsStatus(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CustomsStatus, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Container_customsStatus(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Container", field, false, false, "String")
+}
+
+func (ec *executionContext) _ContainerStatusCount_status(ctx context.Context, field graphql.CollectedField, obj *model.ContainerStatusCount) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContainerStatusCount_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_ContainerStatusCount_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContainerStatusCount", field, false, false, "String")
+}
+
+func (ec *executionContext) _ContainerStatusCount_count(ctx context.Context, field graphql.CollectedField, obj *model.ContainerStatusCount) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_ContainerStatusCount_count(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Count, nil
 		},
 		nil,
 		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
@@ -599,8 +1178,325 @@ func (ec *executionContext) _Berth_capacity(ctx context.Context, field graphql.C
 		true,
 	)
 }
-func (ec *executionContext) fieldContext_Berth_capacity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
-	return graphql.NewScalarFieldContext("Berth", field, false, false, "Int")
+func (ec *executionContext) fieldContext_ContainerStatusCount_count(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("ContainerStatusCount", field, false, false, "Int")
+}
+
+func (ec *executionContext) _OperationalAlert_id(ctx context.Context, field graphql.CollectedField, obj *model.OperationalAlert) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OperationalAlert_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OperationalAlert_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OperationalAlert", field, false, false, "ID")
+}
+
+func (ec *executionContext) _OperationalAlert_vesselId(ctx context.Context, field graphql.CollectedField, obj *model.OperationalAlert) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OperationalAlert_vesselId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VesselID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOID2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_OperationalAlert_vesselId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OperationalAlert", field, false, false, "ID")
+}
+
+func (ec *executionContext) _OperationalAlert_message(ctx context.Context, field graphql.CollectedField, obj *model.OperationalAlert) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OperationalAlert_message(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Message, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OperationalAlert_message(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OperationalAlert", field, false, false, "String")
+}
+
+func (ec *executionContext) _OperationalAlert_severity(ctx context.Context, field graphql.CollectedField, obj *model.OperationalAlert) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OperationalAlert_severity(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Severity, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OperationalAlert_severity(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OperationalAlert", field, false, false, "String")
+}
+
+func (ec *executionContext) _OperationalAlert_status(ctx context.Context, field graphql.CollectedField, obj *model.OperationalAlert) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OperationalAlert_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OperationalAlert_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OperationalAlert", field, false, false, "String")
+}
+
+func (ec *executionContext) _OperationalAlert_createdAt(ctx context.Context, field graphql.CollectedField, obj *model.OperationalAlert) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_OperationalAlert_createdAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.CreatedAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_OperationalAlert_createdAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("OperationalAlert", field, false, false, "String")
+}
+
+func (ec *executionContext) _PortAnalytics_vesselCount(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_vesselCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VesselCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_vesselCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PortAnalytics", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PortAnalytics_arrivingVessels(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_arrivingVessels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ArrivingVessels, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_arrivingVessels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PortAnalytics", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PortAnalytics_dockedVessels(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_dockedVessels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DockedVessels, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_dockedVessels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PortAnalytics", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PortAnalytics_departedVessels(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_departedVessels(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DepartedVessels, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_departedVessels(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PortAnalytics", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PortAnalytics_containerCount(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_containerCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerCount, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_containerCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("PortAnalytics", field, false, false, "Int")
+}
+
+func (ec *executionContext) _PortAnalytics_terminalCongestion(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_terminalCongestion(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TerminalCongestion, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.TerminalCongestion) graphql.Marshaler {
+			return ec.marshalNTerminalCongestion2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐTerminalCongestionᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_terminalCongestion(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PortAnalytics",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TerminalCongestion(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _PortAnalytics_containerProcessing(ctx context.Context, field graphql.CollectedField, obj *model.PortAnalytics) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_PortAnalytics_containerProcessing(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerProcessing, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.ContainerStatusCount) graphql.Marshaler {
+			return ec.marshalNContainerStatusCount2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐContainerStatusCountᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_PortAnalytics_containerProcessing(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "PortAnalytics",
+		Field:      field,
+		IsMethod:   false,
+		IsResolver: false,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_ContainerStatusCount(ctx, field)
+		},
+	}
+	return fc, nil
 }
 
 func (ec *executionContext) _Query_vessels(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
@@ -679,6 +1575,70 @@ func (ec *executionContext) fieldContext_Query_vessel(ctx context.Context, field
 	return fc, nil
 }
 
+func (ec *executionContext) _Query_alerts(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_alerts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Alerts(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.OperationalAlert) graphql.Marshaler {
+			return ec.marshalNOperationalAlert2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐOperationalAlertᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_alerts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_OperationalAlert(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Query_analytics(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Query_analytics(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Query().Analytics(ctx)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *model.PortAnalytics) graphql.Marshaler {
+			return ec.marshalNPortAnalytics2ᚖportAnalyticsᚋgraphᚋmodelᚐPortAnalytics(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Query_analytics(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Query",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_PortAnalytics(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
 func (ec *executionContext) _Query___type(ctx context.Context, field graphql.CollectedField) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -753,6 +1713,236 @@ func (ec *executionContext) fieldContext_Query___schema(_ context.Context, field
 		},
 	}
 	return fc, nil
+}
+
+func (ec *executionContext) _TerminalCongestion_terminal(ctx context.Context, field graphql.CollectedField, obj *model.TerminalCongestion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TerminalCongestion_terminal(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Terminal, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TerminalCongestion_terminal(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TerminalCongestion", field, false, false, "String")
+}
+
+func (ec *executionContext) _TerminalCongestion_occupiedBerths(ctx context.Context, field graphql.CollectedField, obj *model.TerminalCongestion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TerminalCongestion_occupiedBerths(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OccupiedBerths, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TerminalCongestion_occupiedBerths(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TerminalCongestion", field, false, false, "Int")
+}
+
+func (ec *executionContext) _TerminalCongestion_totalBerths(ctx context.Context, field graphql.CollectedField, obj *model.TerminalCongestion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TerminalCongestion_totalBerths(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TotalBerths, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TerminalCongestion_totalBerths(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TerminalCongestion", field, false, false, "Int")
+}
+
+func (ec *executionContext) _TerminalCongestion_occupancyRate(ctx context.Context, field graphql.CollectedField, obj *model.TerminalCongestion) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TerminalCongestion_occupancyRate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.OccupancyRate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v float64) graphql.Marshaler {
+			return ec.marshalNFloat2float64(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TerminalCongestion_occupancyRate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TerminalCongestion", field, false, false, "Float")
+}
+
+func (ec *executionContext) _TruckAppointment_id(ctx context.Context, field graphql.CollectedField, obj *model.TruckAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TruckAppointment_id(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TruckAppointment_id(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TruckAppointment", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TruckAppointment_containerId(ctx context.Context, field graphql.CollectedField, obj *model.TruckAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TruckAppointment_containerId(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ContainerID, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNID2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TruckAppointment_containerId(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TruckAppointment", field, false, false, "ID")
+}
+
+func (ec *executionContext) _TruckAppointment_truckPlate(ctx context.Context, field graphql.CollectedField, obj *model.TruckAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TruckAppointment_truckPlate(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.TruckPlate, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TruckAppointment_truckPlate(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TruckAppointment", field, false, false, "String")
+}
+
+func (ec *executionContext) _TruckAppointment_driverName(ctx context.Context, field graphql.CollectedField, obj *model.TruckAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TruckAppointment_driverName(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.DriverName, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TruckAppointment_driverName(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TruckAppointment", field, false, false, "String")
+}
+
+func (ec *executionContext) _TruckAppointment_scheduledAt(ctx context.Context, field graphql.CollectedField, obj *model.TruckAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TruckAppointment_scheduledAt(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.ScheduledAt, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TruckAppointment_scheduledAt(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TruckAppointment", field, false, false, "String")
+}
+
+func (ec *executionContext) _TruckAppointment_status(ctx context.Context, field graphql.CollectedField, obj *model.TruckAppointment) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_TruckAppointment_status(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Status, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_TruckAppointment_status(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("TruckAppointment", field, false, false, "String")
 }
 
 func (ec *executionContext) _Vessel_id(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
@@ -847,6 +2037,29 @@ func (ec *executionContext) fieldContext_Vessel_flag(_ context.Context, field gr
 	return graphql.NewScalarFieldContext("Vessel", field, false, false, "String")
 }
 
+func (ec *executionContext) _Vessel_vesselType(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_vesselType(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.VesselType, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_vesselType(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Vessel", field, false, false, "String")
+}
+
 func (ec *executionContext) _Vessel_status(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -893,6 +2106,29 @@ func (ec *executionContext) fieldContext_Vessel_eta(_ context.Context, field gra
 	return graphql.NewScalarFieldContext("Vessel", field, false, false, "String")
 }
 
+func (ec *executionContext) _Vessel_departure(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_departure(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return obj.Departure, nil
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v *string) graphql.Marshaler {
+			return ec.marshalOString2ᚖstring(ctx, selections, v)
+		},
+		true,
+		false,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_departure(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Vessel", field, false, false, "String")
+}
+
 func (ec *executionContext) _Vessel_berth(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
 	return graphql.ResolveField(
 		ctx,
@@ -920,6 +2156,148 @@ func (ec *executionContext) fieldContext_Vessel_berth(_ context.Context, field g
 		IsResolver: false,
 		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
 			return ec.childFields_Berth(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Vessel_containers(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_containers(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Vessel().Containers(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.Container) graphql.Marshaler {
+			return ec.marshalNContainer2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐContainerᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_containers(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Vessel",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_Container(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Vessel_containerCount(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_containerCount(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Vessel().ContainerCount(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v int32) graphql.Marshaler {
+			return ec.marshalNInt2int32(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_containerCount(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Vessel", field, true, true, "Int")
+}
+
+func (ec *executionContext) _Vessel_customsClearance(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_customsClearance(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Vessel().CustomsClearance(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v string) graphql.Marshaler {
+			return ec.marshalNString2string(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_customsClearance(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	return graphql.NewScalarFieldContext("Vessel", field, true, true, "String")
+}
+
+func (ec *executionContext) _Vessel_trucks(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_trucks(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Vessel().Trucks(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.TruckAppointment) graphql.Marshaler {
+			return ec.marshalNTruckAppointment2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐTruckAppointmentᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_trucks(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Vessel",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_TruckAppointment(ctx, field)
+		},
+	}
+	return fc, nil
+}
+
+func (ec *executionContext) _Vessel_alerts(ctx context.Context, field graphql.CollectedField, obj *model.Vessel) (ret graphql.Marshaler) {
+	return graphql.ResolveField(
+		ctx,
+		ec.OperationContext,
+		field,
+		func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.fieldContext_Vessel_alerts(ctx, field)
+		},
+		func(ctx context.Context) (any, error) {
+			return ec.Resolvers.Vessel().Alerts(ctx, obj)
+		},
+		nil,
+		func(ctx context.Context, selections ast.SelectionSet, v []*model.OperationalAlert) graphql.Marshaler {
+			return ec.marshalNOperationalAlert2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐOperationalAlertᚄ(ctx, selections, v)
+		},
+		true,
+		true,
+	)
+}
+func (ec *executionContext) fieldContext_Vessel_alerts(_ context.Context, field graphql.CollectedField) (fc *graphql.FieldContext, err error) {
+	fc = &graphql.FieldContext{
+		Object:     "Vessel",
+		Field:      field,
+		IsMethod:   true,
+		IsResolver: true,
+		Child: func(ctx context.Context, field graphql.CollectedField) (*graphql.FieldContext, error) {
+			return ec.childFields_OperationalAlert(ctx, field)
 		},
 	}
 	return fc, nil
@@ -2032,8 +3410,220 @@ func (ec *executionContext) _Berth(ctx context.Context, sel ast.SelectionSet, ob
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
-		case "capacity":
-			out.Values[i] = ec._Berth_capacity(ctx, field, obj)
+		case "status":
+			out.Values[i] = ec._Berth_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var containerImplementors = []string{"Container"}
+
+func (ec *executionContext) _Container(ctx context.Context, sel ast.SelectionSet, obj *model.Container) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, containerImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("Container")
+		case "id":
+			out.Values[i] = ec._Container_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerNumber":
+			out.Values[i] = ec._Container_containerNumber(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "cargoType":
+			out.Values[i] = ec._Container_cargoType(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._Container_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "customsStatus":
+			out.Values[i] = ec._Container_customsStatus(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var containerStatusCountImplementors = []string{"ContainerStatusCount"}
+
+func (ec *executionContext) _ContainerStatusCount(ctx context.Context, sel ast.SelectionSet, obj *model.ContainerStatusCount) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, containerStatusCountImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("ContainerStatusCount")
+		case "status":
+			out.Values[i] = ec._ContainerStatusCount_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "count":
+			out.Values[i] = ec._ContainerStatusCount_count(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var operationalAlertImplementors = []string{"OperationalAlert"}
+
+func (ec *executionContext) _OperationalAlert(ctx context.Context, sel ast.SelectionSet, obj *model.OperationalAlert) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, operationalAlertImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("OperationalAlert")
+		case "id":
+			out.Values[i] = ec._OperationalAlert_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "vesselId":
+			out.Values[i] = ec._OperationalAlert_vesselId(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				out.Invalids++
+			}
+		case "message":
+			out.Values[i] = ec._OperationalAlert_message(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "severity":
+			out.Values[i] = ec._OperationalAlert_severity(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._OperationalAlert_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "createdAt":
+			out.Values[i] = ec._OperationalAlert_createdAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var portAnalyticsImplementors = []string{"PortAnalytics"}
+
+func (ec *executionContext) _PortAnalytics(ctx context.Context, sel ast.SelectionSet, obj *model.PortAnalytics) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, portAnalyticsImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("PortAnalytics")
+		case "vesselCount":
+			out.Values[i] = ec._PortAnalytics_vesselCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "arrivingVessels":
+			out.Values[i] = ec._PortAnalytics_arrivingVessels(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "dockedVessels":
+			out.Values[i] = ec._PortAnalytics_dockedVessels(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "departedVessels":
+			out.Values[i] = ec._PortAnalytics_departedVessels(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerCount":
+			out.Values[i] = ec._PortAnalytics_containerCount(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "terminalCongestion":
+			out.Values[i] = ec._PortAnalytics_terminalCongestion(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerProcessing":
+			out.Values[i] = ec._PortAnalytics_containerProcessing(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
 				out.Invalids++
 			}
@@ -2085,6 +3675,18 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 				func(ctx context.Context) graphql.Marshaler {
 					return ec._Query_vessel(ctx, field)
 				})
+		case "alerts":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_alerts(ctx, field)
+				})
+		case "analytics":
+			out.ResolveRootConcurrently(innerCtx, ec.OperationContext, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Query_analytics(ctx, field)
+				})
 		case "__type":
 			out.Values[i] = ec.OperationContext.RootResolverMiddleware(innerCtx, func(ctx context.Context) (res graphql.Marshaler) {
 				return ec._Query___type(ctx, field)
@@ -2098,6 +3700,112 @@ func (ec *executionContext) _Query(ctx context.Context, sel ast.SelectionSet) gr
 			})
 			if out.Values[i] == graphql.Null {
 				atomic.AddUint32(&out.Invalids, 1)
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var terminalCongestionImplementors = []string{"TerminalCongestion"}
+
+func (ec *executionContext) _TerminalCongestion(ctx context.Context, sel ast.SelectionSet, obj *model.TerminalCongestion) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, terminalCongestionImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TerminalCongestion")
+		case "terminal":
+			out.Values[i] = ec._TerminalCongestion_terminal(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "occupiedBerths":
+			out.Values[i] = ec._TerminalCongestion_occupiedBerths(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "totalBerths":
+			out.Values[i] = ec._TerminalCongestion_totalBerths(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "occupancyRate":
+			out.Values[i] = ec._TerminalCongestion_occupancyRate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		default:
+			panic("unknown field " + strconv.Quote(field.Name))
+		}
+	}
+	out.Dispatch(ctx)
+	if out.Invalids > 0 {
+		return graphql.Null
+	}
+
+	if n := len(deferred.Defers); n > 0 {
+		atomic.AddInt32(&ec.Deferred, int32(min(n, math.MaxInt32)))
+		ec.ProcessDeferredGroup(deferred)
+	}
+
+	return out
+}
+
+var truckAppointmentImplementors = []string{"TruckAppointment"}
+
+func (ec *executionContext) _TruckAppointment(ctx context.Context, sel ast.SelectionSet, obj *model.TruckAppointment) graphql.Marshaler {
+	fields := graphql.CollectFields(ec.OperationContext, sel, truckAppointmentImplementors)
+
+	out := graphql.NewFieldSet(fields)
+	deferred := graphql.NewDeferredGroup(ctx)
+	for i, field := range fields {
+		switch field.Name {
+		case "__typename":
+			out.Values[i] = graphql.MarshalString("TruckAppointment")
+		case "id":
+			out.Values[i] = ec._TruckAppointment_id(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "containerId":
+			out.Values[i] = ec._TruckAppointment_containerId(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "truckPlate":
+			out.Values[i] = ec._TruckAppointment_truckPlate(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "driverName":
+			out.Values[i] = ec._TruckAppointment_driverName(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "scheduledAt":
+			out.Values[i] = ec._TruckAppointment_scheduledAt(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
+			}
+		case "status":
+			out.Values[i] = ec._TruckAppointment_status(ctx, field, obj)
+			if out.Values[i] == graphql.Null {
+				out.Invalids++
 			}
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
@@ -2130,38 +3838,78 @@ func (ec *executionContext) _Vessel(ctx context.Context, sel ast.SelectionSet, o
 		case "id":
 			out.Values[i] = ec._Vessel_id(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "name":
 			out.Values[i] = ec._Vessel_name(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "imoNumber":
 			out.Values[i] = ec._Vessel_imoNumber(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "flag":
 			out.Values[i] = ec._Vessel_flag(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "vesselType":
+			out.Values[i] = ec._Vessel_vesselType(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "status":
 			out.Values[i] = ec._Vessel_status(ctx, field, obj)
 			if out.Values[i] == graphql.Null {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "eta":
 			out.Values[i] = ec._Vessel_eta(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
+			}
+		case "departure":
+			out.Values[i] = ec._Vessel_departure(ctx, field, obj)
+			if out.Values[i] == graphql.RequiredNull {
+				atomic.AddUint32(&out.Invalids, 1)
 			}
 		case "berth":
 			out.Values[i] = ec._Vessel_berth(ctx, field, obj)
 			if out.Values[i] == graphql.RequiredNull {
-				out.Invalids++
+				atomic.AddUint32(&out.Invalids, 1)
 			}
+		case "containers":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Vessel_containers(ctx, field, obj)
+				})
+		case "containerCount":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Vessel_containerCount(ctx, field, obj)
+				})
+		case "customsClearance":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Vessel_customsClearance(ctx, field, obj)
+				})
+		case "trucks":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Vessel_trucks(ctx, field, obj)
+				})
+		case "alerts":
+			out.ResolveConcurrently(ec.OperationContext, &deferred, i,
+				true, true,
+				func(ctx context.Context) graphql.Marshaler {
+					return ec._Vessel_alerts(ctx, field, obj)
+				})
 		default:
 			panic("unknown field " + strconv.Quote(field.Name))
 		}
@@ -2555,6 +4303,68 @@ func (ec *executionContext) marshalNBoolean2bool(ctx context.Context, sel ast.Se
 	return res
 }
 
+func (ec *executionContext) marshalNContainer2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐContainerᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Container) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNContainer2ᚖportAnalyticsᚋgraphᚋmodelᚐContainer(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNContainer2ᚖportAnalyticsᚋgraphᚋmodelᚐContainer(ctx context.Context, sel ast.SelectionSet, v *model.Container) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "Container!")
+		return graphql.Null
+	}
+	return ec._Container(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNContainerStatusCount2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐContainerStatusCountᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.ContainerStatusCount) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNContainerStatusCount2ᚖportAnalyticsᚋgraphᚋmodelᚐContainerStatusCount(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNContainerStatusCount2ᚖportAnalyticsᚋgraphᚋmodelᚐContainerStatusCount(ctx context.Context, sel ast.SelectionSet, v *model.ContainerStatusCount) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "ContainerStatusCount!")
+		return graphql.Null
+	}
+	return ec._ContainerStatusCount(ctx, sel, v)
+}
+
+func (ec *executionContext) unmarshalNFloat2float64(ctx context.Context, v any) (float64, error) {
+	res, err := graphql.UnmarshalFloatContext(ctx, v)
+	return res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalNFloat2float64(ctx context.Context, sel ast.SelectionSet, v float64) graphql.Marshaler {
+	_ = sel
+	res := graphql.MarshalFloatContext(v)
+	if res == graphql.Null {
+		graphql.AddInvalidNullFromMarshaler(ctx, "Float!")
+	}
+	return graphql.WrapContextMarshaler(ctx, res)
+}
+
 func (ec *executionContext) unmarshalNID2string(ctx context.Context, v any) (string, error) {
 	res, err := graphql.UnmarshalID(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -2583,6 +4393,38 @@ func (ec *executionContext) marshalNInt2int32(ctx context.Context, sel ast.Selec
 	return res
 }
 
+func (ec *executionContext) marshalNOperationalAlert2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐOperationalAlertᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.OperationalAlert) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNOperationalAlert2ᚖportAnalyticsᚋgraphᚋmodelᚐOperationalAlert(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNOperationalAlert2ᚖportAnalyticsᚋgraphᚋmodelᚐOperationalAlert(ctx context.Context, sel ast.SelectionSet, v *model.OperationalAlert) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "OperationalAlert!")
+		return graphql.Null
+	}
+	return ec._OperationalAlert(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNPortAnalytics2ᚖportAnalyticsᚋgraphᚋmodelᚐPortAnalytics(ctx context.Context, sel ast.SelectionSet, v *model.PortAnalytics) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "PortAnalytics!")
+		return graphql.Null
+	}
+	return ec._PortAnalytics(ctx, sel, v)
+}
+
 func (ec *executionContext) unmarshalNString2string(ctx context.Context, v any) (string, error) {
 	res, err := graphql.UnmarshalString(v)
 	return res, graphql.ErrorOnPath(ctx, err)
@@ -2595,6 +4437,54 @@ func (ec *executionContext) marshalNString2string(ctx context.Context, sel ast.S
 		graphql.AddInvalidNullFromMarshaler(ctx, "String!")
 	}
 	return res
+}
+
+func (ec *executionContext) marshalNTerminalCongestion2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐTerminalCongestionᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TerminalCongestion) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTerminalCongestion2ᚖportAnalyticsᚋgraphᚋmodelᚐTerminalCongestion(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTerminalCongestion2ᚖportAnalyticsᚋgraphᚋmodelᚐTerminalCongestion(ctx context.Context, sel ast.SelectionSet, v *model.TerminalCongestion) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TerminalCongestion!")
+		return graphql.Null
+	}
+	return ec._TerminalCongestion(ctx, sel, v)
+}
+
+func (ec *executionContext) marshalNTruckAppointment2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐTruckAppointmentᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.TruckAppointment) graphql.Marshaler {
+	ret := graphql.MarshalSliceConcurrently(ctx, len(v), 0, false, func(ctx context.Context, i int) graphql.Marshaler {
+		fc := graphql.GetFieldContext(ctx)
+		fc.Result = &v[i]
+		return ec.marshalNTruckAppointment2ᚖportAnalyticsᚋgraphᚋmodelᚐTruckAppointment(ctx, sel, v[i])
+	})
+
+	for _, e := range ret {
+		if e == graphql.Null {
+			return graphql.Null
+		}
+	}
+
+	return ret
+}
+
+func (ec *executionContext) marshalNTruckAppointment2ᚖportAnalyticsᚋgraphᚋmodelᚐTruckAppointment(ctx context.Context, sel ast.SelectionSet, v *model.TruckAppointment) graphql.Marshaler {
+	if v == nil {
+		graphql.AddInvalidNullError(ctx, "TruckAppointment!")
+		return graphql.Null
+	}
+	return ec._TruckAppointment(ctx, sel, v)
 }
 
 func (ec *executionContext) marshalNVessel2ᚕᚖportAnalyticsᚋgraphᚋmodelᚐVesselᚄ(ctx context.Context, sel ast.SelectionSet, v []*model.Vessel) graphql.Marshaler {
@@ -2797,6 +4687,24 @@ func (ec *executionContext) marshalOBoolean2ᚖbool(ctx context.Context, sel ast
 	_ = sel
 	_ = ctx
 	res := graphql.MarshalBoolean(*v)
+	return res
+}
+
+func (ec *executionContext) unmarshalOID2ᚖstring(ctx context.Context, v any) (*string, error) {
+	if v == nil {
+		return nil, nil
+	}
+	res, err := graphql.UnmarshalID(v)
+	return &res, graphql.ErrorOnPath(ctx, err)
+}
+
+func (ec *executionContext) marshalOID2ᚖstring(ctx context.Context, sel ast.SelectionSet, v *string) graphql.Marshaler {
+	if v == nil {
+		return graphql.Null
+	}
+	_ = sel
+	_ = ctx
+	res := graphql.MarshalID(*v)
 	return res
 }
 
