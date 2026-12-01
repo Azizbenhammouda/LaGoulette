@@ -1,10 +1,13 @@
 package monitoring
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"sync"
+	"time"
 
 	monitoringv1 "portMonitoring/gen/monitoring/v1"
 
@@ -23,6 +26,10 @@ type ArrivalZone struct {
 	RadiusKM  float64
 }
 
+type AlertPublisher interface {
+	PublishAlert(context.Context, *monitoringv1.OperationalAlert) error
+}
+
 type Service struct {
 	monitoringv1.UnimplementedPortMonitoringServer
 
@@ -31,6 +38,7 @@ type Service struct {
 	subscribers map[uint64]alertSubscriber
 	nextSubID   uint64
 	arrivalZone ArrivalZone
+	publisher   AlertPublisher
 }
 
 type alertSubscriber struct {
@@ -39,7 +47,7 @@ type alertSubscriber struct {
 }
 
 func NewService() *Service {
-	return newService(DefaultArrivalZone())
+	return newService(DefaultArrivalZone(), nil)
 }
 
 func DefaultArrivalZone() ArrivalZone {
@@ -47,6 +55,10 @@ func DefaultArrivalZone() ArrivalZone {
 }
 
 func NewServiceWithArrivalZone(zone ArrivalZone) (*Service, error) {
+	return NewServiceWithArrivalZoneAndPublisher(zone, nil)
+}
+
+func NewServiceWithArrivalZoneAndPublisher(zone ArrivalZone, publisher AlertPublisher) (*Service, error) {
 	if math.IsNaN(zone.Latitude) || math.IsInf(zone.Latitude, 0) || zone.Latitude < -90 || zone.Latitude > 90 {
 		return nil, fmt.Errorf("arrival-zone latitude must be between -90 and 90")
 	}
@@ -56,14 +68,15 @@ func NewServiceWithArrivalZone(zone ArrivalZone) (*Service, error) {
 	if math.IsNaN(zone.RadiusKM) || math.IsInf(zone.RadiusKM, 0) || zone.RadiusKM <= 0 {
 		return nil, fmt.Errorf("arrival-zone radius must be greater than zero")
 	}
-	return newService(zone), nil
+	return newService(zone, publisher), nil
 }
 
-func newService(zone ArrivalZone) *Service {
+func newService(zone ArrivalZone, publisher AlertPublisher) *Service {
 	return &Service{
 		latest:      make(map[string]*monitoringv1.Telemetry),
 		subscribers: make(map[uint64]alertSubscriber),
 		arrivalZone: zone,
+		publisher:   publisher,
 	}
 }
 
@@ -76,17 +89,31 @@ func (s *Service) ProcessTelemetry(input *monitoringv1.Telemetry) (*monitoringv1
 	telemetry.EquipmentStatus = strings.ToUpper(strings.TrimSpace(telemetry.EquipmentStatus))
 
 	s.mu.Lock()
-	defer s.mu.Unlock()
 
 	previous := s.latest[telemetry.AssetId]
 	if previous != nil && telemetry.ObservedAt.AsTime().Before(previous.ObservedAt.AsTime()) {
+		s.mu.Unlock()
 		return nil, fmt.Errorf("telemetry for asset %q is older than its latest observation", telemetry.AssetId)
 	}
-	s.latest[telemetry.AssetId] = telemetry
 
 	alert := detectAlert(previous, telemetry, s.arrivalZone)
 	if alert != nil {
-		alert.Id = uuid.NewString()
+		alert.Id = uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf(
+			"%s\x00%s\x00%s",
+			alert.AssetId,
+			alert.Code,
+			alert.DetectedAt.AsTime().UTC().Format(time.RFC3339Nano),
+		))).String()
+		if s.publisher != nil {
+			if err := s.publisher.PublishAlert(context.Background(), proto.Clone(alert).(*monitoringv1.OperationalAlert)); err != nil {
+				s.mu.Unlock()
+				return nil, &alertPublishError{err: err}
+			}
+		}
+	}
+
+	s.latest[telemetry.AssetId] = telemetry
+	if alert != nil {
 		for _, subscriber := range s.subscribers {
 			if subscriber.assetID == "" || subscriber.assetID == alert.AssetId {
 				select {
@@ -104,7 +131,25 @@ func (s *Service) ProcessTelemetry(input *monitoringv1.Telemetry) (*monitoringv1
 			}
 		}
 	}
+	s.mu.Unlock()
 	return alert, nil
+}
+
+type alertPublishError struct {
+	err error
+}
+
+func (e *alertPublishError) Error() string {
+	return fmt.Sprintf("publish operational alert: %v", e.err)
+}
+
+func (e *alertPublishError) Unwrap() error {
+	return e.err
+}
+
+func isAlertPublishError(err error) bool {
+	var publishErr *alertPublishError
+	return errors.As(err, &publishErr)
 }
 
 func (s *Service) LatestTelemetry(assetID string) (*monitoringv1.Telemetry, bool) {

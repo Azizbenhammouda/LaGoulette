@@ -33,7 +33,10 @@ func TestHandleArrivalRunsAndDeduplicatesWorkflow(t *testing.T) {
 	if err := engine.HandleArrival(context.Background(), alert); err != nil {
 		t.Fatal(err)
 	}
-	workflows := engine.Workflows()
+	workflows, err := engine.Workflows()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(workflows) != 1 {
 		t.Fatalf("expected one workflow, got %d", len(workflows))
 	}
@@ -64,8 +67,12 @@ func TestHandleArrivalRunsAndDeduplicatesWorkflow(t *testing.T) {
 	if err := engine.HandleArrival(context.Background(), alert); err != nil {
 		t.Fatal(err)
 	}
-	if len(engine.Workflows()) != 1 || len(steps) != 7 {
-		t.Fatalf("duplicate alert started the workflow again: workflows=%d steps=%v", len(engine.Workflows()), steps)
+	workflows, err = engine.Workflows()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(workflows) != 1 || len(steps) != 7 {
+		t.Fatalf("duplicate alert started the workflow again: workflows=%d steps=%v", len(workflows), steps)
 	}
 }
 
@@ -83,7 +90,10 @@ func TestHandleArrivalRecordsFailedStep(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected customs verification failure")
 	}
-	workflows := engine.Workflows()
+	workflows, err := engine.Workflows()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(workflows) != 1 || workflows[0].Status != "FAILED" ||
 		workflows[0].Stage != "Workflow failed" || workflows[0].Error == "" {
 		t.Fatalf("failed workflow state was not recorded: %+v", workflows)

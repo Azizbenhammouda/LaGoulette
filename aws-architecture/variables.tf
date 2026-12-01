@@ -96,7 +96,7 @@ variable "db_instance_class" {
 }
 
 variable "db_name" {
-  description = "PostgreSQL database shared by REST vessel/berth data and customs records."
+  description = "PostgreSQL database shared by port management, customs, and orchestrator state."
   type        = string
   default     = "smartport"
 

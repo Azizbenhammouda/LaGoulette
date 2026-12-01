@@ -19,22 +19,26 @@ Clients --TCP :9004--> Public NLB ------------------------> API Gateway :8080
                                             v                                     |
                                       Private RDS                                 |
                                                                                   |
-Optional simulator --gRPC--> Port Monitoring :9004 <------------------------------+
+Optional simulator --gRPC--> Port Monitoring :9004 --TLS alerts--> Amazon MSK ----+
+                                      ^                         workflow events <--+
                                       |
-                                      +---- arrival events ----> Orchestrator
+                            gRPC telemetry reads                          ElastiCache Redis
+                                                                  (state cache and dedupe)
 Orchestrator --REST / SOAP / GraphQL calls--> Port Management / Douane / Port Analytics
 ```
 
-- A VPC spans two availability zones. The ALB is in public subnets; ECS tasks and RDS are in private subnets.
+- A VPC spans two availability zones. The ALB is in public subnets; ECS tasks, RDS, Amazon MSK, and ElastiCache are in private subnets.
 - One NAT Gateway provides private tasks outbound access for ECR image pulls and package/service egress. It is a cost-saving choice, but also a single-AZ egress dependency.
 - Cloud Map private DNS lets the gateway and orchestrator discover backend tasks without hard-coded task IP addresses.
-- The ALB health-checks the gateway at `/healthz`. Security groups allow client HTTP to the ALB, ALB traffic to the gateway, gateway traffic to backend services, orchestrator traffic to its dependencies, and REST/customs traffic to PostgreSQL.
+- The ALB health-checks the gateway at `/healthz`. Security groups allow client HTTP to the ALB, ALB traffic to the gateway, gateway traffic to backend services, orchestrator traffic to its dependencies, and PostgreSQL, Kafka, and Redis access only from the required application tasks.
 - A separate TCP Network Load Balancer carries plaintext gRPC to the gateway. This is necessary because the public HTTP listener is not an HTTP/2 gRPC endpoint.
-- RDS PostgreSQL is private and encrypted. Terraform generates a database password, stores it in Secrets Manager, and grants ECS tasks access to only the secret they need.
+- RDS PostgreSQL is private and encrypted. Terraform generates a database password, stores it in Secrets Manager, and grants ECS tasks access to only the secret they need. The orchestrator persists workflow state, vessel profiles, and a transactional Kafka outbox in PostgreSQL.
+- Amazon MSK runs two private Kafka brokers with TLS client connections. Port Monitoring publishes alerts and the orchestrator consumes them; the orchestrator publishes lifecycle events from its PostgreSQL outbox.
+- ElastiCache Redis is private, encrypted in transit and at rest, and password-protected through Secrets Manager. Port Management uses it to cache vessel/container/berth reads; the orchestrator uses it for workflow/profile cache entries and expiring alert deduplication. PostgreSQL remains the source of truth.
 - ECR stores six application images. CloudWatch Logs retains seven days by default.
 - The optional simulator is disabled by default; enable it with `-var="enable_simulator=true"` and push the `port-monitoring:simulator` image. Set `demo_mode=true` to let the orchestrator create a demo berth if none is available.
 
-The database is shared by the REST and SOAP services, which own separate tables. GraphQL analytics and monitoring readings are currently in-memory in the application, so those parts are sample/demo functionality and do not survive task restarts.
+The database is shared by the REST, SOAP, and orchestration services, which own separate tables. GraphQL analytics and monitoring readings are currently in-memory in the application, so those parts are sample/demo functionality and do not survive task restarts.
 
 ## Containerize and run locally
 
@@ -58,7 +62,7 @@ The following is only a deployment guide for later use; it has not been run as p
 
 Prerequisites: AWS credentials for the selected account/region, Terraform 1.6+, Docker, and AWS CLI.
 
-Terraform uses local state by default; `.tfstate` files are ignored by Git. Protect the local state because it contains the generated database password. For shared or production deployments, configure an encrypted remote state backend with locking before applying.
+Terraform uses local state by default; `.tfstate` files are ignored by Git. Protect the local state because it contains generated database and Redis credentials. For shared or production deployments, configure an encrypted remote state backend with locking before applying.
 
 Create the ECR repositories first:
 
@@ -105,7 +109,7 @@ The gateway is exposed over HTTP for this demo architecture. For a real internet
 
 ## Costs and teardown
 
-An ALB, NLB, NAT Gateway, RDS instance, Fargate tasks, ECR, and CloudWatch Logs incur AWS charges. The NAT Gateway and RDS instance are the main always-on costs; review AWS pricing for your region before applying.
+An ALB, NLB, NAT Gateway, RDS instance, MSK brokers, ElastiCache, Fargate tasks, ECR, and CloudWatch Logs incur AWS charges. The NAT Gateway, RDS instance, MSK, and ElastiCache are always-on costs; review AWS pricing for your region before applying.
 
 ```powershell
 terraform destroy

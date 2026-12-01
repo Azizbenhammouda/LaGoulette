@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	monitoring "portMonitoring/monitoring"
 )
@@ -17,6 +18,17 @@ type Config struct {
 	SOAPEndpoint      string
 	GraphQLURL        string
 	GraphQLSyncURL    string
+	PostgresConfig    string
+	RedisAddress      string
+	RedisPassword     string
+	RedisTLSEnabled   bool
+	RedisCacheTTL     time.Duration
+	AlertDedupTTL     time.Duration
+	KafkaBrokers      []string
+	KafkaAlertsTopic  string
+	KafkaEventsTopic  string
+	KafkaGroupID      string
+	KafkaTLSEnabled   bool
 	ArrivalZone       monitoring.ArrivalZone
 	DemoMode          bool
 	DefaultBerthName  string
@@ -79,6 +91,15 @@ func loadConfig() (Config, error) {
 		SOAPEndpoint:      strings.TrimRight(envOrDefault("SOAP_ENDPOINT", "http://localhost:9003/ws"), "/"),
 		GraphQLURL:        envOrDefault("GRAPHQL_URL", "http://localhost:9002/query"),
 		GraphQLSyncURL:    envOrDefault("GRAPHQL_SYNC_URL", "http://localhost:9002/internal/workflows/vessel"),
+		PostgresConfig:    strings.TrimSpace(os.Getenv("POSTGRES_CONFIG")),
+		RedisAddress:      envOrDefault("REDIS_ADDR", "localhost:6379"),
+		RedisPassword:     strings.TrimSpace(os.Getenv("REDIS_PASSWORD")),
+		RedisCacheTTL:     60 * time.Second,
+		AlertDedupTTL:     24 * time.Hour,
+		KafkaBrokers:      splitList(envOrDefault("KAFKA_BROKERS", "localhost:9092")),
+		KafkaAlertsTopic:  envOrDefault("KAFKA_ALERTS_TOPIC", "monitoring.alerts"),
+		KafkaEventsTopic:  envOrDefault("KAFKA_WORKFLOW_EVENTS_TOPIC", "workflow.events"),
+		KafkaGroupID:      envOrDefault("KAFKA_CONSUMER_GROUP", "smartport-orchestrator"),
 		ArrivalZone:       zone,
 		DefaultBerthName:  envOrDefault("DEFAULT_BERTH_NAME", "Berth-A1"),
 		DefaultTerminal:   envOrDefault("DEFAULT_TERMINAL", "Container Terminal"),
@@ -91,6 +112,34 @@ func loadConfig() (Config, error) {
 		}
 		cfg.DemoMode = enabled
 	}
+	if value := strings.TrimSpace(os.Getenv("REDIS_CACHE_TTL")); value != "" {
+		parsed, err := time.ParseDuration(value)
+		if err != nil || parsed <= 0 {
+			return Config{}, fmt.Errorf("REDIS_CACHE_TTL must be a positive duration")
+		}
+		cfg.RedisCacheTTL = parsed
+	}
+	if value := strings.TrimSpace(os.Getenv("ALERT_DEDUP_TTL")); value != "" {
+		parsed, err := time.ParseDuration(value)
+		if err != nil || parsed <= 0 {
+			return Config{}, fmt.Errorf("ALERT_DEDUP_TTL must be a positive duration")
+		}
+		cfg.AlertDedupTTL = parsed
+	}
+	if value := strings.TrimSpace(os.Getenv("REDIS_TLS_ENABLED")); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("REDIS_TLS_ENABLED must be true or false: %w", err)
+		}
+		cfg.RedisTLSEnabled = enabled
+	}
+	if value := strings.TrimSpace(os.Getenv("KAFKA_TLS_ENABLED")); value != "" {
+		enabled, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, fmt.Errorf("KAFKA_TLS_ENABLED must be true or false: %w", err)
+		}
+		cfg.KafkaTLSEnabled = enabled
+	}
 	for name, address := range map[string]string{
 		"REST_BASE_URL":    cfg.RESTBaseURL,
 		"SOAP_ENDPOINT":    cfg.SOAPEndpoint,
@@ -102,13 +151,27 @@ func loadConfig() (Config, error) {
 			return Config{}, fmt.Errorf("%s must be an absolute HTTP or HTTPS URL", name)
 		}
 	}
-	if strings.TrimSpace(cfg.MonitoringAddress) == "" || strings.TrimSpace(cfg.ListenAddress) == "" {
-		return Config{}, fmt.Errorf("PORT and MONITORING_GRPC_ADDR cannot be empty")
+	if strings.TrimSpace(cfg.MonitoringAddress) == "" || strings.TrimSpace(cfg.ListenAddress) == "" ||
+		strings.TrimSpace(cfg.PostgresConfig) == "" || strings.TrimSpace(cfg.RedisAddress) == "" ||
+		len(cfg.KafkaBrokers) == 0 || strings.TrimSpace(cfg.KafkaAlertsTopic) == "" ||
+		strings.TrimSpace(cfg.KafkaEventsTopic) == "" || strings.TrimSpace(cfg.KafkaGroupID) == "" {
+		return Config{}, fmt.Errorf("PORT, MONITORING_GRPC_ADDR, POSTGRES_CONFIG, Redis, and Kafka settings cannot be empty")
 	}
 	if err := validateProfile(profile); err != nil {
 		return Config{}, fmt.Errorf("invalid demo vessel profile: %w", err)
 	}
 	return cfg, nil
+}
+
+func splitList(value string) []string {
+	items := strings.Split(value, ",")
+	result := make([]string, 0, len(items))
+	for _, item := range items {
+		if item = strings.TrimSpace(item); item != "" {
+			result = append(result, item)
+		}
+	}
+	return result
 }
 
 func envOrDefault(name, fallback string) string {

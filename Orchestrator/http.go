@@ -1,8 +1,8 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	monitoringv1 "portMonitoring/gen/monitoring/v1"
 
@@ -23,16 +22,25 @@ func (e *WorkflowEngine) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		if !e.Ready() {
-			http.Error(w, "waiting for gRPC monitoring subscription", http.StatusServiceUnavailable)
+			http.Error(w, "waiting for Kafka alert consumer", http.StatusServiceUnavailable)
 			return
 		}
 		_, _ = io.WriteString(w, "ok\n")
 	})
 	mux.HandleFunc("GET /api/workflows", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusOK, e.Workflows())
+		workflows, err := e.Workflows()
+		if err != nil {
+			http.Error(w, "Failed to retrieve workflows", http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, http.StatusOK, workflows)
 	})
 	mux.HandleFunc("GET /api/workflows/{id}", func(w http.ResponseWriter, req *http.Request) {
-		workflow, ok := e.Workflow(req.PathValue("id"))
+		workflow, ok, err := e.Workflow(req.PathValue("id"))
+		if err != nil {
+			http.Error(w, "Failed to retrieve workflow", http.StatusInternalServerError)
+			return
+		}
 		if !ok {
 			http.NotFound(w, req)
 			return
@@ -70,6 +78,11 @@ func (e *WorkflowEngine) registerProfileHandler(w http.ResponseWriter, req *http
 		return
 	}
 	if err := e.RegisterProfile(profile); err != nil {
+		var persistenceErr *profilePersistenceError
+		if errors.As(err, &persistenceErr) {
+			http.Error(w, "Failed to persist vessel profile", http.StatusInternalServerError)
+			return
+		}
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -150,66 +163,5 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(value); err != nil {
 		log.Printf("write JSON response: %v", err)
-	}
-}
-
-func (e *WorkflowEngine) ListenForArrivals(ctx context.Context, client monitoringv1.PortMonitoringClient) {
-	backoff := time.Second
-	for ctx.Err() == nil {
-		stream, err := client.SubscribeAlerts(ctx, &monitoringv1.SubscribeAlertsRequest{})
-		if err == nil {
-			_, err = stream.Header()
-		}
-		if err != nil {
-			e.ready.Store(false)
-			if ctx.Err() == nil {
-				log.Printf("subscribe to vessel-arrival events: %v", err)
-			}
-			if !waitForRetry(ctx, backoff) {
-				return
-			}
-			if backoff < 10*time.Second {
-				backoff *= 2
-			}
-			continue
-		}
-		backoff = time.Second
-		e.ready.Store(true)
-		log.Printf("subscribed to gRPC vessel-arrival events")
-		for {
-			alert, err := stream.Recv()
-			if err != nil {
-				e.ready.Store(false)
-				if ctx.Err() == nil {
-					log.Printf("vessel-arrival event stream ended: %v", err)
-				}
-				break
-			}
-			if alert.Code != arrivalAlertCode {
-				continue
-			}
-			go func(event *monitoringv1.OperationalAlert) {
-				if err := e.HandleArrival(ctx, event); err != nil {
-					log.Printf("vessel-arrival workflow for %s failed: %v", event.AssetId, err)
-				}
-			}(alert)
-		}
-		if !waitForRetry(ctx, backoff) {
-			return
-		}
-		if backoff < 10*time.Second {
-			backoff *= 2
-		}
-	}
-}
-
-func waitForRetry(ctx context.Context, delay time.Duration) bool {
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return false
-	case <-timer.C:
-		return true
 	}
 }

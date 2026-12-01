@@ -2,10 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -42,6 +42,18 @@ type AnalyticsWorkflow interface {
 	QueryVessel(context.Context, string) (DashboardVessel, error)
 }
 
+type profilePersistenceError struct {
+	err error
+}
+
+func (e *profilePersistenceError) Error() string {
+	return fmt.Sprintf("persist vessel profile: %v", e.err)
+}
+
+func (e *profilePersistenceError) Unwrap() error {
+	return e.err
+}
+
 type WorkflowEngine struct {
 	config    Config
 	telemetry TelemetryReader
@@ -49,8 +61,6 @@ type WorkflowEngine struct {
 	port      PortWorkflow
 	analytics AnalyticsWorkflow
 	store     *workflowStore
-	profileMu sync.RWMutex
-	profiles  map[string]VesselProfile
 	ready     atomic.Bool
 }
 
@@ -60,16 +70,23 @@ func NewWorkflowEngine(
 	customs CustomsWorkflow,
 	port PortWorkflow,
 	analytics AnalyticsWorkflow,
+	stores ...*workflowStore,
 ) *WorkflowEngine {
+	store := newWorkflowStore()
+	if len(stores) > 0 && stores[0] != nil {
+		store = stores[0]
+	}
 	profile := cloneProfile(config.DefaultProfile)
+	if _, exists := store.profiles[profile.AssetID]; !exists {
+		store.profiles[profile.AssetID] = profile
+	}
 	return &WorkflowEngine{
 		config:    config,
 		telemetry: telemetry,
 		customs:   customs,
 		port:      port,
 		analytics: analytics,
-		store:     newWorkflowStore(),
-		profiles:  map[string]VesselProfile{profile.AssetID: profile},
+		store:     store,
 	}
 }
 
@@ -88,17 +105,17 @@ func (e *WorkflowEngine) RegisterProfile(profile VesselProfile) error {
 	if err := validateProfile(profile); err != nil {
 		return err
 	}
-	e.profileMu.Lock()
-	e.profiles[profile.AssetID] = cloneProfile(profile)
-	e.profileMu.Unlock()
+	if err := e.store.saveProfile(profile); err != nil {
+		return &profilePersistenceError{err: err}
+	}
 	return nil
 }
 
-func (e *WorkflowEngine) Workflows() []Workflow {
+func (e *WorkflowEngine) Workflows() ([]Workflow, error) {
 	return e.store.list()
 }
 
-func (e *WorkflowEngine) Workflow(id string) (Workflow, bool) {
+func (e *WorkflowEngine) Workflow(id string) (Workflow, bool, error) {
 	return e.store.get(id)
 }
 
@@ -122,16 +139,37 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 	if assetID == "" || strings.TrimSpace(alert.Id) == "" {
 		return fmt.Errorf("arrival event must include alert and asset IDs")
 	}
-	workflow, created := e.store.start(alert.Id, uuid.NewString(), assetID)
+	claimed, err := e.store.claimAlert(ctx, alert.Id)
+	if err != nil {
+		return err
+	}
+	if !claimed {
+		terminal, err := e.store.alertIsTerminal(ctx, alert.Id)
+		if err != nil {
+			return err
+		}
+		if terminal {
+			return nil
+		}
+		return fmt.Errorf("alert %s is already claimed but its workflow is not complete", alert.Id)
+	}
+	workflow, created, err := e.store.start(alert.Id, uuid.NewString(), assetID)
+	if err != nil {
+		if releaseErr := e.store.releaseAlert(ctx, alert.Id); releaseErr != nil {
+			return errors.Join(err, releaseErr)
+		}
+		return err
+	}
 	if !created {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 
-	e.profileMu.RLock()
-	profile, exists := e.profiles[assetID]
-	e.profileMu.RUnlock()
+	profile, exists, err := e.store.getProfile(ctx, assetID)
+	if err != nil {
+		return fmt.Errorf("load vessel profile for asset %q: %w", assetID, err)
+	}
 	if !exists {
 		return e.fail(workflow.ID, fmt.Errorf("no vessel profile registered for AIS asset %q", assetID))
 	}
@@ -144,7 +182,7 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 		return e.fail(workflow.ID, fmt.Errorf("arrival event did not include valid vessel telemetry"))
 	}
 	eta := estimateArrival(telemetry, e.config.ArrivalZone)
-	e.store.update(workflow.ID, func(current *Workflow) {
+	if _, err := e.store.update(workflow.ID, func(current *Workflow) {
 		current.IMO = profile.IMO
 		current.VesselName = profile.Name
 		current.Latitude = telemetry.Latitude
@@ -159,32 +197,40 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 			Message: fmt.Sprintf("AIS position %.5f, %.5f at %.1f knots; estimated arrival %s",
 				telemetry.Latitude, telemetry.Longitude, telemetry.SpeedKnots, eta.Format(time.RFC3339)),
 		})
-	})
+	}); err != nil {
+		return fmt.Errorf("persist workflow telemetry: %w", err)
+	}
 
 	declarationNumber := "ARR-" + profile.IMO
 	if err := e.customs.RegisterVessel(ctx, profile); err != nil {
 		return e.fail(workflow.ID, fmt.Errorf("SOAP vessel registration: %w", err))
 	}
-	e.record(workflow.ID, "Customs verification", "COMPLETED", "Official vessel registration verified")
+	if err := e.record(workflow.ID, "Customs verification", "COMPLETED", "Official vessel registration verified"); err != nil {
+		return err
+	}
 	if err := e.customs.SubmitDeclaration(ctx, profile, declarationNumber); err != nil {
 		return e.fail(workflow.ID, fmt.Errorf("SOAP cargo declaration: %w", err))
 	}
-	e.record(workflow.ID, "Customs verification", "COMPLETED", "Cargo declaration and documents submitted")
+	if err := e.record(workflow.ID, "Customs verification", "COMPLETED", "Cargo declaration and documents submitted"); err != nil {
+		return err
+	}
 	if err := e.customs.VerifyDeclaration(ctx, declarationNumber); err != nil {
 		return e.fail(workflow.ID, fmt.Errorf("SOAP declaration verification: %w", err))
 	}
-	e.store.update(workflow.ID, func(current *Workflow) {
+	if _, err := e.store.update(workflow.ID, func(current *Workflow) {
 		current.CustomsStatus = "VERIFIED"
 		current.Stage = "Cargo clearance"
 		current.Events = append(current.Events, WorkflowEvent{
 			At: time.Now().UTC(), Stage: "Customs verification", Status: "COMPLETED",
 			Message: "Customs declaration and required documents verified",
 		})
-	})
+	}); err != nil {
+		return fmt.Errorf("persist customs verification: %w", err)
+	}
 	if err := e.customs.ClearCargo(ctx, declarationNumber); err != nil {
 		return e.fail(workflow.ID, fmt.Errorf("SOAP cargo clearance: %w", err))
 	}
-	e.store.update(workflow.ID, func(current *Workflow) {
+	if _, err := e.store.update(workflow.ID, func(current *Workflow) {
 		current.CustomsStatus = "CLEARED"
 		current.ClearanceStatus = "CLEARED"
 		current.Stage = "Port resource allocation"
@@ -192,7 +238,9 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 			At: time.Now().UTC(), Stage: "Cargo clearance", Status: "COMPLETED",
 			Message: "Cargo clearance validated by customs",
 		})
-	})
+	}); err != nil {
+		return fmt.Errorf("persist cargo clearance: %w", err)
+	}
 
 	vessel, err := e.port.RegisterVessel(ctx, profile)
 	if err != nil {
@@ -206,7 +254,7 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 	if err != nil {
 		return e.fail(workflow.ID, fmt.Errorf("REST container scheduling: %w", err))
 	}
-	e.store.update(workflow.ID, func(current *Workflow) {
+	if _, err := e.store.update(workflow.ID, func(current *Workflow) {
 		current.VesselID = vessel.ID
 		current.BerthName = berth.Name
 		current.Terminal = berth.Terminal
@@ -227,34 +275,42 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 			Message: fmt.Sprintf("Berth %s at terminal %s allocated; %d container operations scheduled",
 				berth.Name, berth.Terminal, len(containers)),
 		})
-	})
+	}); err != nil {
+		return fmt.Errorf("persist port allocation: %w", err)
+	}
 
 	dashboardVessel := makeDashboardVessel(vessel, berth, containers, profile, eta, alert)
 	if err := e.analytics.SyncVessel(ctx, dashboardVessel); err != nil {
 		return e.fail(workflow.ID, fmt.Errorf("GraphQL dashboard synchronization: %w", err))
 	}
-	e.store.update(workflow.ID, func(current *Workflow) {
+	if _, err := e.store.update(workflow.ID, func(current *Workflow) {
 		current.Status = "COMPLETED"
 		current.Stage = "Operation ready"
 		current.Events = append(current.Events, WorkflowEvent{
 			At: time.Now().UTC(), Stage: "GraphQL consolidation", Status: "COMPLETED",
 			Message: "Vessel, customs, berth, terminal, and cargo details are available in GraphQL",
 		})
-	})
+	}); err != nil {
+		return fmt.Errorf("persist completed workflow: %w", err)
+	}
 	return nil
 }
 
-func (e *WorkflowEngine) record(id, stage, status, message string) {
-	e.store.update(id, func(workflow *Workflow) {
+func (e *WorkflowEngine) record(id, stage, status, message string) error {
+	_, err := e.store.update(id, func(workflow *Workflow) {
 		workflow.Stage = stage
 		workflow.Events = append(workflow.Events, WorkflowEvent{
 			At: time.Now().UTC(), Stage: stage, Status: status, Message: message,
 		})
 	})
+	if err != nil {
+		return fmt.Errorf("persist workflow stage %q: %w", stage, err)
+	}
+	return nil
 }
 
 func (e *WorkflowEngine) fail(id string, err error) error {
-	e.store.update(id, func(workflow *Workflow) {
+	_, persistErr := e.store.update(id, func(workflow *Workflow) {
 		workflow.Status = "FAILED"
 		workflow.Stage = "Workflow failed"
 		workflow.Error = err.Error()
@@ -262,6 +318,9 @@ func (e *WorkflowEngine) fail(id string, err error) error {
 			At: time.Now().UTC(), Stage: workflow.Stage, Status: "FAILED", Message: err.Error(),
 		})
 	})
+	if persistErr != nil {
+		return errors.Join(err, fmt.Errorf("persist workflow failure: %w", persistErr))
+	}
 	return err
 }
 

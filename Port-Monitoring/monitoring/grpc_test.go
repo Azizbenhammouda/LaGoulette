@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -187,6 +188,65 @@ func TestProcessTelemetryValidatesAndDetectsEquipmentFaults(t *testing.T) {
 	if _, err := service.ProcessTelemetry(outOfOrder); err == nil {
 		t.Fatal("expected out-of-order telemetry to be rejected")
 	}
+}
+
+func TestProcessTelemetryDoesNotAdvanceWhenKafkaAlertPublishFails(t *testing.T) {
+	publisher := &fakeAlertPublisher{err: errors.New("broker unavailable")}
+	service, err := NewServiceWithArrivalZoneAndPublisher(
+		ArrivalZone{Latitude: 0, Longitude: 0, RadiusKM: 1},
+		publisher,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	outside := &monitoringv1.Telemetry{
+		AssetId:    "MSC-042",
+		AssetType:  monitoringv1.AssetType_ASSET_TYPE_VESSEL,
+		ObservedAt: timestamppb.New(now),
+		Latitude:   2,
+		Longitude:  2,
+	}
+	inside := proto.Clone(outside).(*monitoringv1.Telemetry)
+	inside.ObservedAt = timestamppb.New(now.Add(time.Second))
+	inside.Latitude = 0
+	inside.Longitude = 0
+	if _, err := service.ProcessTelemetry(outside); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := service.ProcessTelemetry(inside); err == nil {
+		t.Fatal("expected the Kafka publication error to be returned")
+	}
+	latest, ok := service.LatestTelemetry(outside.AssetId)
+	if !ok || latest.ObservedAt.AsTime() != outside.ObservedAt.AsTime() {
+		t.Fatalf("failed publication advanced latest telemetry: %+v", latest)
+	}
+
+	publisher.err = nil
+	alert, err := service.ProcessTelemetry(inside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alert == nil || alert.Code != "VESSEL_ARRIVAL_ZONE_ENTERED" || len(publisher.alerts) != 1 ||
+		publisher.alerts[0].Id != alert.Id || len(publisher.attemptedIDs) != 2 ||
+		publisher.attemptedIDs[0] != publisher.attemptedIDs[1] {
+		t.Fatalf("retry did not publish the arrival alert: alert=%+v published=%d", alert, len(publisher.alerts))
+	}
+}
+
+type fakeAlertPublisher struct {
+	err          error
+	alerts       []*monitoringv1.OperationalAlert
+	attemptedIDs []string
+}
+
+func (p *fakeAlertPublisher) PublishAlert(_ context.Context, alert *monitoringv1.OperationalAlert) error {
+	p.attemptedIDs = append(p.attemptedIDs, alert.Id)
+	if p.err != nil {
+		return p.err
+	}
+	p.alerts = append(p.alerts, proto.Clone(alert).(*monitoringv1.OperationalAlert))
+	return nil
 }
 
 func waitForSubscribers(t *testing.T, service *Service, count int) {

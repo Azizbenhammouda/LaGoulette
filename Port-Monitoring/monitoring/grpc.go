@@ -29,6 +29,9 @@ func (s *Service) StreamTelemetry(stream monitoringv1.PortMonitoring_StreamTelem
 		}
 		alert, err := s.ProcessTelemetry(telemetry)
 		if err != nil {
+			if isAlertPublishError(err) {
+				return status.Errorf(codes.Unavailable, "alert event could not be published: %v", err)
+			}
 			return status.Errorf(codes.InvalidArgument, "invalid telemetry: %v", err)
 		}
 		acceptedCount++

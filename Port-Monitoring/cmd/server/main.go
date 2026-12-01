@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -31,7 +32,33 @@ func main() {
 	if err != nil {
 		log.Fatalf("configure arrival zone: %v", err)
 	}
-	service, err := monitoring.NewServiceWithArrivalZone(zone)
+	brokers := make([]string, 0)
+	for _, broker := range strings.Split(envOrDefault("KAFKA_BROKERS", "localhost:9092"), ",") {
+		if broker = strings.TrimSpace(broker); broker != "" {
+			brokers = append(brokers, broker)
+		}
+	}
+	if len(brokers) == 0 {
+		log.Fatal("KAFKA_BROKERS must contain at least one broker")
+	}
+	tlsEnabled, err := strconv.ParseBool(envOrDefault("KAFKA_TLS_ENABLED", "false"))
+	if err != nil {
+		log.Fatalf("KAFKA_TLS_ENABLED must be true or false: %v", err)
+	}
+	publisher, err := monitoring.NewKafkaAlertPublisher(
+		brokers,
+		envOrDefault("KAFKA_ALERTS_TOPIC", "monitoring.alerts"),
+		tlsEnabled,
+	)
+	if err != nil {
+		log.Fatalf("configure Kafka alert publisher: %v", err)
+	}
+	defer func() {
+		if err := publisher.Close(); err != nil {
+			log.Printf("close Kafka alert publisher: %v", err)
+		}
+	}()
+	service, err := monitoring.NewServiceWithArrivalZoneAndPublisher(zone, publisher)
 	if err != nil {
 		log.Fatalf("configure arrival zone: %v", err)
 	}
@@ -59,6 +86,13 @@ func main() {
 	if err := server.Serve(listener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 		log.Fatalf("serve gRPC: %v", err)
 	}
+}
+
+func envOrDefault(name, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
+	}
+	return fallback
 }
 
 func arrivalZoneFromEnvironment() (monitoring.ArrivalZone, error) {

@@ -179,7 +179,7 @@ resource "aws_vpc_security_group_ingress_rule" "orchestrator_to_backends" {
 
 resource "aws_security_group" "database" {
   name        = "${var.project_name}-${var.environment}-postgres"
-  description = "PostgreSQL access from the REST and customs services only."
+  description = "PostgreSQL access from the REST, customs, and orchestration services."
   vpc_id      = aws_vpc.smartport.id
 
   egress {
@@ -191,13 +191,70 @@ resource "aws_security_group" "database" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "database_from_services" {
-  for_each = toset(["port-management", "douane"])
+  for_each = toset(["port-management", "douane", "orchestrator"])
 
   security_group_id            = aws_security_group.database.id
   referenced_security_group_id = aws_security_group.backend[each.key].id
   description                  = "PostgreSQL from ${each.key} tasks"
   from_port                    = 5432
   to_port                      = 5432
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_security_group" "kafka" {
+  name        = "${var.project_name}-${var.environment}-kafka"
+  description = "Private Kafka broker access for monitoring and orchestration."
+  vpc_id      = aws_vpc.smartport.id
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "kafka_from_services" {
+  for_each = toset(["port-monitoring", "orchestrator"])
+
+  security_group_id            = aws_security_group.kafka.id
+  referenced_security_group_id = aws_security_group.backend[each.key].id
+  description                  = "Kafka TLS access from ${each.key}"
+  from_port                    = 9094
+  to_port                      = 9094
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "kafka_broker_traffic" {
+  security_group_id            = aws_security_group.kafka.id
+  referenced_security_group_id = aws_security_group.kafka.id
+  description                  = "Kafka broker-to-broker traffic"
+  from_port                    = 9092
+  to_port                      = 9098
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_security_group" "cache" {
+  name        = "${var.project_name}-${var.environment}-redis"
+  description = "Private Redis cache access for REST and orchestration services."
+  vpc_id      = aws_vpc.smartport.id
+
+  egress {
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "cache_from_services" {
+  for_each = toset(["port-management", "orchestrator"])
+
+  security_group_id            = aws_security_group.cache.id
+  referenced_security_group_id = aws_security_group.backend[each.key].id
+  description                  = "Redis TLS access from ${each.key}"
+  from_port                    = 6379
+  to_port                      = 6379
   ip_protocol                  = "tcp"
 }
 

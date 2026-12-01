@@ -1,7 +1,10 @@
 locals {
   backend_environment = {
     "port-management" = [
-      { name = "PORT", value = "9001" }
+      { name = "PORT", value = "9001" },
+      { name = "REDIS_ADDR", value = "${aws_elasticache_replication_group.smartport.primary_endpoint_address}:6379" },
+      { name = "REDIS_TLS_ENABLED", value = "true" },
+      { name = "REDIS_CACHE_TTL", value = "60s" }
     ]
     "port-analytics" = [
       { name = "PORT", value = "9002" }
@@ -13,6 +16,9 @@ locals {
     ]
     "port-monitoring" = [
       { name = "GRPC_ADDR", value = ":9004" },
+      { name = "KAFKA_BROKERS", value = aws_msk_cluster.smartport.bootstrap_brokers_tls },
+      { name = "KAFKA_ALERTS_TOPIC", value = "monitoring.alerts" },
+      { name = "KAFKA_TLS_ENABLED", value = "true" },
       { name = "PORT_LATITUDE", value = tostring(var.port_latitude) },
       { name = "PORT_LONGITUDE", value = tostring(var.port_longitude) },
       { name = "ARRIVAL_ZONE_RADIUS_KM", value = tostring(var.arrival_zone_radius_km) }
@@ -20,6 +26,15 @@ locals {
     "orchestrator" = [
       { name = "PORT", value = ":9005" },
       { name = "MONITORING_GRPC_ADDR", value = "port-monitoring.${local.service_discovery_domain}:9004" },
+      { name = "KAFKA_BROKERS", value = aws_msk_cluster.smartport.bootstrap_brokers_tls },
+      { name = "KAFKA_ALERTS_TOPIC", value = "monitoring.alerts" },
+      { name = "KAFKA_WORKFLOW_EVENTS_TOPIC", value = "workflow.events" },
+      { name = "KAFKA_CONSUMER_GROUP", value = "smartport-orchestrator" },
+      { name = "KAFKA_TLS_ENABLED", value = "true" },
+      { name = "REDIS_ADDR", value = "${aws_elasticache_replication_group.smartport.primary_endpoint_address}:6379" },
+      { name = "REDIS_TLS_ENABLED", value = "true" },
+      { name = "REDIS_CACHE_TTL", value = "60s" },
+      { name = "ALERT_DEDUP_TTL", value = "24h" },
       { name = "REST_BASE_URL", value = "http://port-management.${local.service_discovery_domain}:9001" },
       { name = "SOAP_ENDPOINT", value = "http://douane.${local.service_discovery_domain}:9003/ws" },
       { name = "GRAPHQL_URL", value = "http://port-analytics.${local.service_discovery_domain}:9002/query" },
@@ -36,6 +51,10 @@ locals {
       {
         name      = "POSTGRES_CONFIG"
         valueFrom = "${aws_secretsmanager_secret.database.arn}:dsn::"
+      },
+      {
+        name      = "REDIS_PASSWORD"
+        valueFrom = "${aws_secretsmanager_secret.redis.arn}:password::"
       }
     ]
     "port-analytics" = []
@@ -50,7 +69,16 @@ locals {
       }
     ]
     "port-monitoring" = []
-    "orchestrator"    = []
+    "orchestrator" = [
+      {
+        name      = "POSTGRES_CONFIG"
+        valueFrom = "${aws_secretsmanager_secret.database.arn}:dsn::"
+      },
+      {
+        name      = "REDIS_PASSWORD"
+        valueFrom = "${aws_secretsmanager_secret.redis.arn}:password::"
+      }
+    ]
   }
 }
 
@@ -162,6 +190,19 @@ resource "aws_iam_role_policy" "read_database_secret" {
   })
 }
 
+resource "aws_iam_role_policy" "read_redis_secret" {
+  name = "read-smartport-redis-secret"
+  role = aws_iam_role.task_execution.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["secretsmanager:GetSecretValue"]
+      Resource = aws_secretsmanager_secret.redis.arn
+    }]
+  })
+}
+
 resource "aws_iam_role" "task" {
   name               = "${var.project_name}-${var.environment}-ecs-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_task_assume_role.json
@@ -250,7 +291,9 @@ resource "aws_ecs_service" "backend" {
     aws_route_table_association.private,
     aws_iam_role_policy_attachment.task_execution,
     aws_iam_role_policy.read_database_secret,
-    aws_secretsmanager_secret_version.database
+    aws_iam_role_policy.read_redis_secret,
+    aws_secretsmanager_secret_version.database,
+    aws_secretsmanager_secret_version.redis
   ]
 }
 

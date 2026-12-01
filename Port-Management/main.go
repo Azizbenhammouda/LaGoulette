@@ -8,6 +8,9 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
+	"time"
 
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
@@ -66,13 +69,38 @@ func main() {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintln(w, "ok")
 	})
-	port := os.Getenv("PORT")
+	port := strings.TrimSpace(os.Getenv("PORT"))
 	if port == "" {
 		port = "9001"
 	}
+	redisAddress := strings.TrimSpace(os.Getenv("REDIS_ADDR"))
+	if redisAddress == "" {
+		redisAddress = "localhost:6379"
+	}
+	redisTLSEnabled, err := strconv.ParseBool(envOrDefault("REDIS_TLS_ENABLED", "false"))
+	if err != nil {
+		log.Fatalf("REDIS_TLS_ENABLED must be true or false: %v", err)
+	}
+	cacheTTL, err := time.ParseDuration(envOrDefault("REDIS_CACHE_TTL", "60s"))
+	if err != nil || cacheTTL <= 0 {
+		log.Fatal("REDIS_CACHE_TTL must be a positive duration")
+	}
+	redisClient := newRedisClient(redisAddress, os.Getenv("REDIS_PASSWORD"), redisTLSEnabled)
+	defer func() {
+		if err := redisClient.Close(); err != nil {
+			log.Printf("close Redis client: %v", err)
+		}
+	}()
 	fmt.Printf("REST service listening on :%s\n", port)
-	err = http.ListenAndServe(":"+port, mux)
+	err = http.ListenAndServe(":"+port, cacheSelectedReads(redisClient, cacheTTL, mux))
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+func envOrDefault(name, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
+	}
+	return fallback
 }
