@@ -2,39 +2,56 @@ package main
 
 import (
 	"api-gateway/config"
+	"context"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
 )
 
-func healthHandler(w http.ResponseWriter, _ *http.Request) {
-	w.WriteHeader(http.StatusOK)
-}
 func main() {
-	cfg, err := config.Load("config.yaml")
+	configPath := os.Getenv("GATEWAY_CONFIG")
+	if configPath == "" {
+		configPath = "config.yaml"
+		if _, err := os.Stat(configPath); errors.Is(err, os.ErrNotExist) {
+			configPath = filepath.Join("api-gateway", "config.yaml")
+		}
+	}
+	cfg, err := config.Load(configPath)
 	if err != nil {
 		log.Fatalf("load config: %v", err)
 	}
-	mux, err := NewRouter(cfg)
+	gateway, err := NewRouter(cfg)
 	if err != nil {
-		log.Fatalf("starting proxy: %v", err)
+		log.Fatalf("create gateway: %v", err)
 	}
 	s := &http.Server{
 		Addr:              cfg.Server.ListenAddr,
 		ReadHeaderTimeout: cfg.Server.ReadHeaderTimeout,
-		WriteTimeout:      cfg.Server.WriteTimeout,
-		ReadTimeout:       cfg.Server.ReadTimeout,
 		IdleTimeout:       cfg.Server.IdleTimeout,
-		Handler:           mux,
+		Handler:           gateway,
 	}
-	fmt.Println("gateway running..")
-	err = s.ListenAndServe()
-	if err != nil {
-		if errors.Is(err, http.ErrServerClosed) {
-			log.Println("server closed")
-		} else {
-			log.Fatal(err)
+	defer gateway.Close()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		_ = gateway.Close()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := s.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown failed: %v", err)
+			_ = s.Close()
 		}
+	}()
+
+	log.Printf("API gateway listening on %s", cfg.Server.ListenAddr)
+	if err := s.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Fatalf("serve gateway: %v", err)
 	}
 }

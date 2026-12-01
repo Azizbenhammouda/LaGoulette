@@ -1,23 +1,26 @@
 server:
   listen_addr: ":8080"
   read_header_timeout: 5s
-  read_timeout: 5s
-  write_timeout: 10s
   idle_timeout: 60s
 
 routes:
-- prefix: /api/users
+- prefix: /api
   upstream: http://localhost:9001
   protocol: rest
+  response_header_timeout: 15s
 
 - prefix: /graphql
   upstream: http://localhost:9002
   protocol: graphql
+  strip_prefix: true
+  response_header_timeout: 15s
 
-- prefix: /soap/billing
+- prefix: /soap/ws
   upstream: http://localhost:9003
+  upstream_path: /ws
   protocol: soap
+  strip_prefix: true
+  response_header_timeout: 15s
 
-- prefix: /grpc/orders
+grpc:
   upstream: localhost:9004
-  protocol: grpc

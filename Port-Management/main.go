@@ -49,8 +49,12 @@ func main() {
 	mux.HandleFunc("POST /api/berth-reservations", berthHandler.ReserveBerth)
 	mux.HandleFunc("GET /api/berth-reservations/{id}", berthHandler.GetReserve)
 	mux.HandleFunc("DELETE /api/berth-reservations/{id}", berthHandler.ReleaseBerth)
-	fmt.Println("Server Running..")
-	err = http.ListenAndServe(":8080", mux)
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "9001"
+	}
+	fmt.Printf("REST service listening on :%s\n", port)
+	err = http.ListenAndServe(":"+port, mux)
 	if err != nil {
 		log.Fatal(err)
 	}
