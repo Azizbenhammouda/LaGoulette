@@ -1,0 +1,9 @@
+.git
+**/target
+**/data
+**/bin
+**/node_modules
+**/coverage.out
+**/*.log
+aws-architecture/.terraform
+aws-architecture/terraform.tfstate*

@@ -49,6 +49,10 @@ func main() {
 	mux.HandleFunc("POST /api/berth-reservations", berthHandler.ReserveBerth)
 	mux.HandleFunc("GET /api/berth-reservations/{id}", berthHandler.GetReserve)
 	mux.HandleFunc("DELETE /api/berth-reservations/{id}", berthHandler.ReleaseBerth)
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = fmt.Fprintln(w, "ok")
+	})
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "9001"

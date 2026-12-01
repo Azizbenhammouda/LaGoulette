@@ -1,0 +1,110 @@
+# Smart Port AWS architecture
+
+This Terraform configuration describes a Smart Port deployment using private ECS Fargate tasks. The Go gateway is the only public application entry point. This is infrastructure-as-code only: no AWS resources have been deployed.
+
+## Architecture
+
+```text
+Clients
+   |
+   v
+Clients --HTTP :80--> Public Application Load Balancer --+
+                                                         |
+                                                         v
+                                                   API Gateway
+                                                 (private ECS :8080)
+   REST ------> Port Management (private ECS :9001) ------+
+   GraphQL ---> Port Analytics  (private ECS :9002) -------+--> Private RDS PostgreSQL
+   SOAP ------> Douane           (private ECS :9003) ------+
+   gRPC ------> Port Monitoring  (private ECS :9004) <-----+
+      ^
+      `-- Optional telemetry simulator
+
+Clients --TCP :9004--> Public Network Load Balancer ------> API Gateway :8080
+```
+
+- A VPC spans two availability zones. The ALB is in public subnets; ECS tasks and RDS are in private subnets.
+- One NAT Gateway provides private tasks outbound access for ECR image pulls and package/service egress. It is a cost-saving choice, but also a single-AZ egress dependency.
+- Cloud Map private DNS lets the gateway discover backend tasks without hard-coded task IP addresses.
+- The ALB health-checks the gateway at `/healthz`. Security groups only allow client HTTP to the ALB, ALB traffic to the gateway, gateway traffic to backend services, and REST/customs traffic to PostgreSQL.
+- A separate TCP Network Load Balancer carries plaintext gRPC to the gateway. This is necessary because the public HTTP listener is not an HTTP/2 gRPC endpoint.
+- RDS PostgreSQL is private and encrypted. Terraform generates a database password, stores it in Secrets Manager, and grants ECS tasks access to only the secret they need.
+- ECR stores five application images. CloudWatch Logs retains seven days by default.
+- The optional simulator is disabled by default; enable it with `-var="enable_simulator=true"` and push the `port-monitoring:simulator` image.
+
+The database is shared by the REST and SOAP services, which own separate tables. GraphQL analytics and monitoring readings are currently in-memory in the application, so those parts are sample/demo functionality and do not survive task restarts.
+
+## Containerize and run locally
+
+Dockerfiles are in each service folder. From the repository root:
+
+```powershell
+docker compose up --build
+```
+
+The gateway is available at `http://localhost:8080`. To include the telemetry simulator:
+
+```powershell
+docker compose --profile demo up --build
+```
+
+Compose uses a local-only PostgreSQL password. Do not reuse it outside local development.
+
+## Optional future deployment
+
+The following is only a deployment guide for later use; it has not been run as part of this task.
+
+Prerequisites: AWS credentials for the selected account/region, Terraform 1.6+, Docker, and AWS CLI.
+
+Terraform uses local state by default; `.tfstate` files are ignored by Git. Protect the local state because it contains the generated database password. For shared or production deployments, configure an encrypted remote state backend with locking before applying.
+
+Create the ECR repositories first:
+
+```powershell
+Set-Location aws-architecture
+terraform init
+terraform apply -target=aws_ecr_repository.gateway -target=aws_ecr_repository.services
+Set-Location ..
+```
+
+Build and push the images from the repository root. Replace the account ID and region with your AWS account and configured region; use the repository URLs from `terraform output -json ecr_repositories`.
+
+```powershell
+$region = "us-east-1"
+$repositories = terraform -chdir=aws-architecture output -json ecr_repositories | ConvertFrom-Json
+$accountId = aws sts get-caller-identity --query Account --output text
+aws ecr get-login-password --region $region | docker login --username AWS --password-stdin "$accountId.dkr.ecr.$region.amazonaws.com"
+
+docker build -t "$($repositories.'port-management'):latest" ./Port-Management
+docker build -t "$($repositories.'port-analytics'):latest" ./Port-Analytics
+docker build -t "$($repositories.douane):latest" ./Douane
+docker build --target server -t "$($repositories.'port-monitoring'):latest" ./Port-Monitoring
+docker build --target simulator -t "$($repositories.'port-monitoring'):simulator" ./Port-Monitoring
+docker build -f api-gateway/Dockerfile -t "$($repositories.gateway):latest" .
+
+docker push "$($repositories.'port-management'):latest"
+docker push "$($repositories.'port-analytics'):latest"
+docker push "$($repositories.douane):latest"
+docker push "$($repositories.'port-monitoring'):latest"
+docker push "$($repositories.'port-monitoring'):simulator"
+docker push "$($repositories.gateway):latest"
+```
+
+Then apply the full stack:
+
+```powershell
+terraform apply
+terraform output gateway_url
+```
+
+The gateway is exposed over HTTP for this demo architecture. For a real internet-facing deployment, add an ACM certificate and an HTTPS ALB listener, and restrict or redirect the HTTP listener.
+
+## Costs and teardown
+
+An ALB, NLB, NAT Gateway, RDS instance, Fargate tasks, ECR, and CloudWatch Logs incur AWS charges. The NAT Gateway and RDS instance are the main always-on costs; review AWS pricing for your region before applying.
+
+```powershell
+terraform destroy
+```
+
+The default RDS configuration skips a final snapshot and is intended for a disposable development environment. Back up or change that setting before using it for important data. ECR repositories cannot be deleted while they contain images; empty them before destroying a deployed stack.

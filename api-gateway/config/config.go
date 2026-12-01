@@ -53,10 +53,34 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("parsing file: %w", err)
 	}
+	cfg.applyEnvironment()
 	if err := cfg.Validate(); err != nil {
 		return nil, fmt.Errorf("invalid config: %w", err)
 	}
 	return &cfg, nil
+}
+
+func (c *Config) applyEnvironment() {
+	if address := os.Getenv("GATEWAY_LISTEN_ADDR"); address != "" {
+		c.Server.ListenAddr = address
+	}
+	if upstream := os.Getenv("GRPC_UPSTREAM"); upstream != "" {
+		c.GRPC.Upstream = upstream
+	}
+	for i := range c.Routes {
+		var name string
+		switch c.Routes[i].Protocol {
+		case ProtocolREST:
+			name = "REST_UPSTREAM"
+		case ProtocolGraphQL:
+			name = "GRAPHQL_UPSTREAM"
+		case ProtocolSOAP:
+			name = "SOAP_UPSTREAM"
+		}
+		if upstream := os.Getenv(name); upstream != "" {
+			c.Routes[i].Upstream = upstream
+		}
+	}
 }
 
 func (c *Config) Validate() error {

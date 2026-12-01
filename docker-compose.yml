@@ -1,0 +1,111 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: portmanagement
+      POSTGRES_USER: smartport
+      POSTGRES_PASSWORD: smartport_dev_only
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U smartport -d portmanagement"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  port-management:
+    build:
+      context: ./Port-Management
+    environment:
+      PORT: "9001"
+      POSTGRES_CONFIG: host=postgres user=smartport password=smartport_dev_only dbname=portmanagement port=5432 sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "9001"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:9001/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  port-analytics:
+    build:
+      context: ./Port-Analytics
+    environment:
+      PORT: "9002"
+    expose:
+      - "9002"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:9002/healthz >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  douane:
+    build:
+      context: ./Douane
+    environment:
+      PORT: "9003"
+      DOUANE_DB_URL: jdbc:postgresql://postgres:5432/portmanagement
+      DOUANE_DB_USER: smartport
+      DOUANE_DB_PASSWORD: smartport_dev_only
+      DOUANE_DDL_AUTO: update
+    depends_on:
+      postgres:
+        condition: service_healthy
+    expose:
+      - "9003"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9003/ws/douane.wsdl"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  port-monitoring:
+    build:
+      context: ./Port-Monitoring
+      target: server
+    environment:
+      GRPC_ADDR: ":9004"
+    expose:
+      - "9004"
+
+  gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    environment:
+      GATEWAY_LISTEN_ADDR: ":8080"
+      REST_UPSTREAM: http://port-management:9001
+      GRAPHQL_UPSTREAM: http://port-analytics:9002
+      SOAP_UPSTREAM: http://douane:9003
+      GRPC_UPSTREAM: port-monitoring:9004
+    ports:
+      - "8080:8080"
+    depends_on:
+      port-management:
+        condition: service_healthy
+      port-analytics:
+        condition: service_healthy
+      douane:
+        condition: service_healthy
+      port-monitoring:
+        condition: service_started
+
+  monitoring-simulator:
+    build:
+      context: ./Port-Monitoring
+      target: simulator
+    environment:
+      GRPC_ADDR: port-monitoring:9004
+    depends_on:
+      port-monitoring:
+        condition: service_started
+    profiles:
+      - demo
+
+volumes:
+  postgres-data:
