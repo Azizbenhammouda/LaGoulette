@@ -22,5 +22,11 @@ routes:
   strip_prefix: true
   response_header_timeout: 15s
 
+- prefix: /workflow
+  upstream: http://localhost:9005
+  protocol: workflow
+  strip_prefix: true
+  response_header_timeout: 15s
+
 grpc:
   upstream: localhost:9004

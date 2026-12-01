@@ -32,7 +32,9 @@ The contract is in [proto/monitoring/v1/monitoring.proto](proto/monitoring/v1/mo
 
 Telemetry is validated for a supported asset type, timestamp, finite measurements, valid GPS coordinates, non-negative speed, and valid heading. Out-of-order readings for an asset are rejected.
 
-Alerts include unexpected vessel stops, abnormally high vessel or truck speed, and crane fault/offline status. Latest readings and active subscribers are in-memory; restarting the service clears that state.
+Alerts include vessel entry into the configured port arrival geofence, unexpected vessel stops, abnormally high vessel or truck speed, and crane fault/offline status. The arrival alert code is `VESSEL_ARRIVAL_ZONE_ENTERED`; the orchestrator subscribes to it to start customs and berth allocation. The default geofence is centered at latitude `51.95`, longitude `3.2`, with a five-kilometre radius. Configure it with `PORT_LATITUDE`, `PORT_LONGITUDE`, and `ARRIVAL_ZONE_RADIUS_KM` on both the server and simulator.
+
+The sample vessel simulator now moves from outside the default geofence toward the port and stops at the port location. Latest readings and active subscribers are in-memory; restarting the service clears that state.
 
 Regenerate the checked-in Go bindings after editing the protobuf contract:
 

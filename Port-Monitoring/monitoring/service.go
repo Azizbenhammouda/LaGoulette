@@ -17,6 +17,12 @@ const (
 	maxTruckSpeedKnots  = 90.0
 )
 
+type ArrivalZone struct {
+	Latitude  float64
+	Longitude float64
+	RadiusKM  float64
+}
+
 type Service struct {
 	monitoringv1.UnimplementedPortMonitoringServer
 
@@ -24,6 +30,7 @@ type Service struct {
 	latest      map[string]*monitoringv1.Telemetry
 	subscribers map[uint64]alertSubscriber
 	nextSubID   uint64
+	arrivalZone ArrivalZone
 }
 
 type alertSubscriber struct {
@@ -32,9 +39,31 @@ type alertSubscriber struct {
 }
 
 func NewService() *Service {
+	return newService(DefaultArrivalZone())
+}
+
+func DefaultArrivalZone() ArrivalZone {
+	return ArrivalZone{Latitude: 51.95, Longitude: 3.2, RadiusKM: 5}
+}
+
+func NewServiceWithArrivalZone(zone ArrivalZone) (*Service, error) {
+	if math.IsNaN(zone.Latitude) || math.IsInf(zone.Latitude, 0) || zone.Latitude < -90 || zone.Latitude > 90 {
+		return nil, fmt.Errorf("arrival-zone latitude must be between -90 and 90")
+	}
+	if math.IsNaN(zone.Longitude) || math.IsInf(zone.Longitude, 0) || zone.Longitude < -180 || zone.Longitude > 180 {
+		return nil, fmt.Errorf("arrival-zone longitude must be between -180 and 180")
+	}
+	if math.IsNaN(zone.RadiusKM) || math.IsInf(zone.RadiusKM, 0) || zone.RadiusKM <= 0 {
+		return nil, fmt.Errorf("arrival-zone radius must be greater than zero")
+	}
+	return newService(zone), nil
+}
+
+func newService(zone ArrivalZone) *Service {
 	return &Service{
 		latest:      make(map[string]*monitoringv1.Telemetry),
 		subscribers: make(map[uint64]alertSubscriber),
+		arrivalZone: zone,
 	}
 }
 
@@ -55,7 +84,7 @@ func (s *Service) ProcessTelemetry(input *monitoringv1.Telemetry) (*monitoringv1
 	}
 	s.latest[telemetry.AssetId] = telemetry
 
-	alert := detectAlert(previous, telemetry)
+	alert := detectAlert(previous, telemetry, s.arrivalZone)
 	if alert != nil {
 		alert.Id = uuid.NewString()
 		for _, subscriber := range s.subscribers {
@@ -152,6 +181,7 @@ func validateTelemetry(telemetry *monitoringv1.Telemetry) error {
 func detectAlert(
 	previous *monitoringv1.Telemetry,
 	current *monitoringv1.Telemetry,
+	zone ArrivalZone,
 ) *monitoringv1.OperationalAlert {
 	alert := &monitoringv1.OperationalAlert{
 		AssetId:    current.AssetId,
@@ -161,6 +191,12 @@ func detectAlert(
 	}
 	switch current.AssetType {
 	case monitoringv1.AssetType_ASSET_TYPE_VESSEL:
+		if insideArrivalZone(current, zone) && (previous == nil || !insideArrivalZone(previous, zone)) {
+			alert.Code = "VESSEL_ARRIVAL_ZONE_ENTERED"
+			alert.Severity = "INFO"
+			alert.Message = fmt.Sprintf("Vessel %s entered the port arrival zone", current.AssetId)
+			return alert
+		}
 		if current.SpeedKnots > maxVesselSpeedKnots &&
 			(previous == nil || previous.SpeedKnots <= maxVesselSpeedKnots) {
 			alert.Code = "VESSEL_SPEED_ABNORMAL"
@@ -199,4 +235,20 @@ func detectAlert(
 		}
 	}
 	return nil
+}
+
+func insideArrivalZone(telemetry *monitoringv1.Telemetry, zone ArrivalZone) bool {
+	return distanceKilometers(telemetry.Latitude, telemetry.Longitude, zone.Latitude, zone.Longitude) <= zone.RadiusKM
+}
+
+func distanceKilometers(latitude1, longitude1, latitude2, longitude2 float64) float64 {
+	const earthRadiusKM = 6371
+	latitudeDelta := (latitude2 - latitude1) * math.Pi / 180
+	longitudeDelta := (longitude2 - longitude1) * math.Pi / 180
+	latitude1Radians := latitude1 * math.Pi / 180
+	latitude2Radians := latitude2 * math.Pi / 180
+	a := math.Sin(latitudeDelta/2)*math.Sin(latitudeDelta/2) +
+		math.Cos(latitude1Radians)*math.Cos(latitude2Radians)*
+			math.Sin(longitudeDelta/2)*math.Sin(longitudeDelta/2)
+	return 2 * earthRadiusKM * math.Asin(math.Sqrt(a))
 }

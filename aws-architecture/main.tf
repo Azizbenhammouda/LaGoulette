@@ -47,6 +47,7 @@ locals {
     "port-analytics"  = { port = 9002, cpu = 256, memory = 512 }
     "douane"          = { port = 9003, cpu = 512, memory = 1024 }
     "port-monitoring" = { port = 9004, cpu = 256, memory = 512 }
+    "orchestrator"    = { port = 9005, cpu = 256, memory = 512 }
   }
 
   ecr_repositories = merge(

@@ -12,7 +12,22 @@ locals {
       { name = "DOUANE_DDL_AUTO", value = "update" }
     ]
     "port-monitoring" = [
-      { name = "GRPC_ADDR", value = ":9004" }
+      { name = "GRPC_ADDR", value = ":9004" },
+      { name = "PORT_LATITUDE", value = tostring(var.port_latitude) },
+      { name = "PORT_LONGITUDE", value = tostring(var.port_longitude) },
+      { name = "ARRIVAL_ZONE_RADIUS_KM", value = tostring(var.arrival_zone_radius_km) }
+    ]
+    "orchestrator" = [
+      { name = "PORT", value = ":9005" },
+      { name = "MONITORING_GRPC_ADDR", value = "port-monitoring.${local.service_discovery_domain}:9004" },
+      { name = "REST_BASE_URL", value = "http://port-management.${local.service_discovery_domain}:9001" },
+      { name = "SOAP_ENDPOINT", value = "http://douane.${local.service_discovery_domain}:9003/ws" },
+      { name = "GRAPHQL_URL", value = "http://port-analytics.${local.service_discovery_domain}:9002/query" },
+      { name = "GRAPHQL_SYNC_URL", value = "http://port-analytics.${local.service_discovery_domain}:9002/internal/workflows/vessel" },
+      { name = "PORT_LATITUDE", value = tostring(var.port_latitude) },
+      { name = "PORT_LONGITUDE", value = tostring(var.port_longitude) },
+      { name = "ARRIVAL_ZONE_RADIUS_KM", value = tostring(var.arrival_zone_radius_km) },
+      { name = "DEMO_MODE", value = tostring(var.demo_mode) }
     ]
   }
 
@@ -35,6 +50,7 @@ locals {
       }
     ]
     "port-monitoring" = []
+    "orchestrator"    = []
   }
 }
 
@@ -261,7 +277,8 @@ resource "aws_ecs_task_definition" "gateway" {
       { name = "REST_UPSTREAM", value = "http://port-management.${local.service_discovery_domain}:9001" },
       { name = "GRAPHQL_UPSTREAM", value = "http://port-analytics.${local.service_discovery_domain}:9002" },
       { name = "SOAP_UPSTREAM", value = "http://douane.${local.service_discovery_domain}:9003" },
-      { name = "GRPC_UPSTREAM", value = "port-monitoring.${local.service_discovery_domain}:9004" }
+      { name = "GRPC_UPSTREAM", value = "port-monitoring.${local.service_discovery_domain}:9004" },
+      { name = "WORKFLOW_UPSTREAM", value = "http://orchestrator.${local.service_discovery_domain}:9005" }
     ]
     logConfiguration = {
       logDriver = "awslogs"
@@ -360,6 +377,15 @@ resource "aws_ecs_task_definition" "simulator" {
     environment = [{
       name  = "GRPC_ADDR"
       value = "port-monitoring.${local.service_discovery_domain}:9004"
+      }, {
+      name  = "PORT_LATITUDE"
+      value = tostring(var.port_latitude)
+      }, {
+      name  = "PORT_LONGITUDE"
+      value = tostring(var.port_longitude)
+      }, {
+      name  = "ARRIVAL_ZONE_RADIUS_KM"
+      value = tostring(var.arrival_zone_radius_km)
     }]
     logConfiguration = {
       logDriver = "awslogs"
@@ -389,6 +415,7 @@ resource "aws_ecs_service" "simulator" {
 
   depends_on = [
     aws_ecs_service.backend["port-monitoring"],
+    aws_ecs_service.backend["orchestrator"],
     aws_vpc_security_group_ingress_rule.monitoring_from_simulator,
     aws_iam_role_policy_attachment.task_execution
   ]

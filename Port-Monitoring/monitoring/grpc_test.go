@@ -11,13 +11,17 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/test/bufconn"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
 func TestGRPCStreamsTelemetryAndPushesAlerts(t *testing.T) {
 	listener := bufconn.Listen(1024 * 1024)
 	server := grpc.NewServer()
-	service := NewService()
+	service, err := NewServiceWithArrivalZone(ArrivalZone{Latitude: 0, Longitude: 0, RadiusKM: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
 	monitoringv1.RegisterPortMonitoringServer(server, service)
 	go func() {
 		_ = server.Serve(listener)
@@ -97,6 +101,44 @@ func TestGRPCStreamsTelemetryAndPushesAlerts(t *testing.T) {
 	}
 	if latest.SpeedKnots != 0 || !latest.ObservedAt.AsTime().Equal(stopped.ObservedAt.AsTime()) {
 		t.Fatalf("unexpected latest telemetry: %+v", latest)
+	}
+}
+
+func TestProcessTelemetryEmitsOneAlertWhenVesselEntersArrivalZone(t *testing.T) {
+	zone := ArrivalZone{Latitude: 51.95, Longitude: 3.2, RadiusKM: 5}
+	service, err := NewServiceWithArrivalZone(zone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	outside := &monitoringv1.Telemetry{
+		AssetId:    "MSC-042",
+		AssetType:  monitoringv1.AssetType_ASSET_TYPE_VESSEL,
+		ObservedAt: timestamppb.New(now),
+		Latitude:   52.1,
+		Longitude:  3.2,
+		SpeedKnots: 8,
+	}
+	inside := proto.Clone(outside).(*monitoringv1.Telemetry)
+	inside.ObservedAt = timestamppb.New(now.Add(time.Second))
+	inside.Latitude = 51.97
+
+	if alert, err := service.ProcessTelemetry(outside); err != nil || alert != nil {
+		t.Fatalf("outside reading should not emit an arrival alert, got alert=%+v err=%v", alert, err)
+	}
+	alert, err := service.ProcessTelemetry(inside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alert == nil || alert.Code != "VESSEL_ARRIVAL_ZONE_ENTERED" || alert.AssetId != inside.AssetId {
+		t.Fatalf("expected arrival-zone event, got %+v", alert)
+	}
+
+	stillInside := proto.Clone(inside).(*monitoringv1.Telemetry)
+	stillInside.ObservedAt = timestamppb.New(now.Add(2 * time.Second))
+	stillInside.Latitude = zone.Latitude
+	if duplicate, err := service.ProcessTelemetry(stillInside); err != nil || duplicate != nil {
+		t.Fatalf("remaining inside the zone should not repeat arrival event, got alert=%+v err=%v", duplicate, err)
 	}
 }
 

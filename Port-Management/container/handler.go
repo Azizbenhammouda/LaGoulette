@@ -29,10 +29,10 @@ func (ch containerHandler) RegisterContainer(w http.ResponseWriter, req *http.Re
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		} else if errors.Is(err, ErrContainerExists) {
-			w.WriteHeader(http.StatusConflict)
+			http.Error(w, err.Error(), http.StatusConflict)
 			return
 		} else {
-			w.WriteHeader(http.StatusInternalServerError)
+			http.Error(w, "Failed to register container", http.StatusInternalServerError)
 			return
 		}
 	}

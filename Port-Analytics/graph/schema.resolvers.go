@@ -15,11 +15,15 @@ import (
 
 // Vessels is the resolver for the vessels field.
 func (r *queryResolver) Vessels(ctx context.Context) ([]*model.Vessel, error) {
-	return r.vessels, nil
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return append([]*model.Vessel(nil), r.vessels...), nil
 }
 
 // Vessel is the resolver for the vessel field.
 func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	for _, v := range r.vessels {
 		if v.ID == id {
 			return v, nil
@@ -30,6 +34,8 @@ func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, e
 
 // Alerts is the resolver for the alerts field.
 func (r *queryResolver) Alerts(ctx context.Context) ([]*model.OperationalAlert, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	result := make([]*model.OperationalAlert, 0)
 	for _, alerts := range r.alerts {
 		for _, alert := range alerts {
@@ -46,6 +52,8 @@ func (r *queryResolver) Alerts(ctx context.Context) ([]*model.OperationalAlert, 
 
 // Analytics is the resolver for the analytics field.
 func (r *queryResolver) Analytics(ctx context.Context) (*model.PortAnalytics, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	analytics := &model.PortAnalytics{
 		VesselCount:         int32(len(r.vessels)),
 		TerminalCongestion:  make([]*model.TerminalCongestion, 0),
@@ -114,20 +122,26 @@ func (r *queryResolver) Analytics(ctx context.Context) (*model.PortAnalytics, er
 
 // Containers is the resolver for the containers field.
 func (r *vesselResolver) Containers(ctx context.Context, obj *model.Vessel) ([]*model.Container, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	containers := r.containers[obj.ID]
 	if containers == nil {
 		return []*model.Container{}, nil
 	}
-	return containers, nil
+	return append([]*model.Container(nil), containers...), nil
 }
 
 // ContainerCount is the resolver for the containerCount field.
 func (r *vesselResolver) ContainerCount(ctx context.Context, obj *model.Vessel) (int32, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	return int32(len(r.containers[obj.ID])), nil
 }
 
 // CustomsClearance is the resolver for the customsClearance field.
 func (r *vesselResolver) CustomsClearance(ctx context.Context, obj *model.Vessel) (string, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	cs := r.containers[obj.ID]
 	if len(cs) == 0 {
 		return "NONE", nil
@@ -154,6 +168,8 @@ func (r *vesselResolver) CustomsClearance(ctx context.Context, obj *model.Vessel
 
 // Trucks is the resolver for the trucks field.
 func (r *vesselResolver) Trucks(ctx context.Context, obj *model.Vessel) ([]*model.TruckAppointment, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	result := make([]*model.TruckAppointment, 0)
 	for _, c := range r.containers[obj.ID] {
 		result = append(result, r.trucks[c.ID]...)
@@ -163,6 +179,8 @@ func (r *vesselResolver) Trucks(ctx context.Context, obj *model.Vessel) ([]*mode
 
 // Alerts is the resolver for the alerts field.
 func (r *vesselResolver) Alerts(ctx context.Context, obj *model.Vessel) ([]*model.OperationalAlert, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 	result := make([]*model.OperationalAlert, 0)
 	for _, alert := range r.alerts[obj.ID] {
 		if strings.EqualFold(alert.Status, "ACTIVE") {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"PortManagement/berth"
+	portcontainer "PortManagement/container"
 	"PortManagement/vessel"
 	"fmt"
 	"log"
@@ -27,12 +28,18 @@ func main() {
 	if err := db.AutoMigrate(&berth.Berth{}); err != nil {
 		log.Fatal("failed to migrate:", err)
 	}
+	if err := db.AutoMigrate(&portcontainer.Container{}); err != nil {
+		log.Fatal("failed to migrate:", err)
+	}
 	vesselRepo := vessel.NewVesselRepository(db)
 	vesselService := vessel.NewVesselService(vesselRepo)
 	vesselHandler := vessel.NewVesselHandler(vesselService)
 	berthRepo := berth.NewBerthRepository(db)
 	berthService := berth.NewBerthService(berthRepo)
 	berthHandler := berth.NewBerthHandler(berthService)
+	containerRepo := portcontainer.NewContainerRepository(db)
+	containerService := portcontainer.NewContainerService(containerRepo)
+	containerHandler := portcontainer.NewContainerHandler(containerService)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/vessels", vesselHandler.Register)
 	mux.HandleFunc("GET /api/vessels", vesselHandler.List)
@@ -49,6 +56,12 @@ func main() {
 	mux.HandleFunc("POST /api/berth-reservations", berthHandler.ReserveBerth)
 	mux.HandleFunc("GET /api/berth-reservations/{id}", berthHandler.GetReserve)
 	mux.HandleFunc("DELETE /api/berth-reservations/{id}", berthHandler.ReleaseBerth)
+	mux.HandleFunc("POST /api/containers", containerHandler.RegisterContainer)
+	mux.HandleFunc("GET /api/containers", containerHandler.SearchContainers)
+	mux.HandleFunc("GET /api/containers/{id}", containerHandler.GetContainer)
+	mux.HandleFunc("PATCH /api/containers/{id}", containerHandler.UpdateContainer)
+	mux.HandleFunc("PATCH /api/containers/{id}/status", containerHandler.ChangeStatus)
+	mux.HandleFunc("DELETE /api/containers/{id}", containerHandler.Delete)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintln(w, "ok")

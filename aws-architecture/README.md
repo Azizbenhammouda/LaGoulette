@@ -5,32 +5,34 @@ This Terraform configuration describes a Smart Port deployment using private ECS
 ## Architecture
 
 ```text
-Clients
-   |
-   v
-Clients --HTTP :80--> Public Application Load Balancer --+
-                                                         |
-                                                         v
-                                                   API Gateway
-                                                 (private ECS :8080)
-   REST ------> Port Management (private ECS :9001) ------+
-   GraphQL ---> Port Analytics  (private ECS :9002) -------+--> Private RDS PostgreSQL
-   SOAP ------> Douane           (private ECS :9003) ------+
-   gRPC ------> Port Monitoring  (private ECS :9004) <-----+
-      ^
-      `-- Optional telemetry simulator
-
-Clients --TCP :9004--> Public Network Load Balancer ------> API Gateway :8080
+Clients --HTTP :80--> Public ALB -------------------------> API Gateway :8080
+Clients --TCP :9004--> Public NLB ------------------------> API Gateway :8080
+                                                              |
+                         +------------------------------------+-------------------+
+                         |                  |                 |                   |
+                      REST               GraphQL           SOAP             /workflow
+                         v                  v                 v                   v
+                 Port Management     Port Analytics       Douane         Orchestrator :9005
+                    :9001               :9002             :9003            (private ECS)
+                         \                  |                 /                   |
+                          +-----------------+----------------+                    |
+                                            v                                     |
+                                      Private RDS                                 |
+                                                                                  |
+Optional simulator --gRPC--> Port Monitoring :9004 <------------------------------+
+                                      |
+                                      +---- arrival events ----> Orchestrator
+Orchestrator --REST / SOAP / GraphQL calls--> Port Management / Douane / Port Analytics
 ```
 
 - A VPC spans two availability zones. The ALB is in public subnets; ECS tasks and RDS are in private subnets.
 - One NAT Gateway provides private tasks outbound access for ECR image pulls and package/service egress. It is a cost-saving choice, but also a single-AZ egress dependency.
-- Cloud Map private DNS lets the gateway discover backend tasks without hard-coded task IP addresses.
-- The ALB health-checks the gateway at `/healthz`. Security groups only allow client HTTP to the ALB, ALB traffic to the gateway, gateway traffic to backend services, and REST/customs traffic to PostgreSQL.
+- Cloud Map private DNS lets the gateway and orchestrator discover backend tasks without hard-coded task IP addresses.
+- The ALB health-checks the gateway at `/healthz`. Security groups allow client HTTP to the ALB, ALB traffic to the gateway, gateway traffic to backend services, orchestrator traffic to its dependencies, and REST/customs traffic to PostgreSQL.
 - A separate TCP Network Load Balancer carries plaintext gRPC to the gateway. This is necessary because the public HTTP listener is not an HTTP/2 gRPC endpoint.
 - RDS PostgreSQL is private and encrypted. Terraform generates a database password, stores it in Secrets Manager, and grants ECS tasks access to only the secret they need.
-- ECR stores five application images. CloudWatch Logs retains seven days by default.
-- The optional simulator is disabled by default; enable it with `-var="enable_simulator=true"` and push the `port-monitoring:simulator` image.
+- ECR stores six application images. CloudWatch Logs retains seven days by default.
+- The optional simulator is disabled by default; enable it with `-var="enable_simulator=true"` and push the `port-monitoring:simulator` image. Set `demo_mode=true` to let the orchestrator create a demo berth if none is available.
 
 The database is shared by the REST and SOAP services, which own separate tables. GraphQL analytics and monitoring readings are currently in-memory in the application, so those parts are sample/demo functionality and do not survive task restarts.
 
@@ -42,7 +44,7 @@ Dockerfiles are in each service folder. From the repository root:
 docker compose up --build
 ```
 
-The gateway is available at `http://localhost:8080`. To include the telemetry simulator:
+The gateway is available at `http://localhost:8080`. To include the telemetry simulator and vessel-arrival workflow:
 
 ```powershell
 docker compose --profile demo up --build
@@ -81,6 +83,7 @@ docker build -t "$($repositories.douane):latest" ./Douane
 docker build --target server -t "$($repositories.'port-monitoring'):latest" ./Port-Monitoring
 docker build --target simulator -t "$($repositories.'port-monitoring'):simulator" ./Port-Monitoring
 docker build -f api-gateway/Dockerfile -t "$($repositories.gateway):latest" .
+docker build -t "$($repositories.orchestrator):latest" ./Orchestrator
 
 docker push "$($repositories.'port-management'):latest"
 docker push "$($repositories.'port-analytics'):latest"
@@ -88,12 +91,13 @@ docker push "$($repositories.douane):latest"
 docker push "$($repositories.'port-monitoring'):latest"
 docker push "$($repositories.'port-monitoring'):simulator"
 docker push "$($repositories.gateway):latest"
+docker push "$($repositories.orchestrator):latest"
 ```
 
 Then apply the full stack:
 
 ```powershell
-terraform apply
+terraform apply -var="enable_simulator=true" -var="demo_mode=true"
 terraform output gateway_url
 ```
 

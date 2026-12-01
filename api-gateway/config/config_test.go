@@ -12,6 +12,7 @@ func TestLoadProjectConfig(t *testing.T) {
 	t.Setenv("GRAPHQL_UPSTREAM", "")
 	t.Setenv("SOAP_UPSTREAM", "")
 	t.Setenv("GRPC_UPSTREAM", "")
+	t.Setenv("WORKFLOW_UPSTREAM", "")
 	cfg, err := Load("../config.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -19,14 +20,15 @@ func TestLoadProjectConfig(t *testing.T) {
 	if cfg.Server.ListenAddr != ":8080" || cfg.GRPC.Upstream != "localhost:9004" {
 		t.Fatalf("unexpected gateway configuration: %+v", cfg)
 	}
-	if len(cfg.Routes) != 3 {
-		t.Fatalf("expected REST, GraphQL, and SOAP routes, got %d", len(cfg.Routes))
+	if len(cfg.Routes) != 4 {
+		t.Fatalf("expected REST, GraphQL, SOAP, and workflow routes, got %d", len(cfg.Routes))
 	}
 }
 
 func TestLoadAppliesBackendEnvironmentOverrides(t *testing.T) {
 	t.Setenv("REST_UPSTREAM", "http://rest.internal:9001")
 	t.Setenv("GRPC_UPSTREAM", "monitoring.internal:9004")
+	t.Setenv("WORKFLOW_UPSTREAM", "http://workflow.internal:9005")
 	cfg, err := Load("../config.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -36,6 +38,9 @@ func TestLoadAppliesBackendEnvironmentOverrides(t *testing.T) {
 	}
 	if cfg.GRPC.Upstream != "monitoring.internal:9004" {
 		t.Fatalf("gRPC upstream override not applied: %s", cfg.GRPC.Upstream)
+	}
+	if cfg.Routes[3].Upstream != "http://workflow.internal:9005" {
+		t.Fatalf("workflow upstream override not applied: %s", cfg.Routes[3].Upstream)
 	}
 }
 

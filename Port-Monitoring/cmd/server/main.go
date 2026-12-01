@@ -2,10 +2,12 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -25,8 +27,16 @@ func main() {
 		log.Fatalf("listen on %s: %v", address, err)
 	}
 
+	zone, err := arrivalZoneFromEnvironment()
+	if err != nil {
+		log.Fatalf("configure arrival zone: %v", err)
+	}
+	service, err := monitoring.NewServiceWithArrivalZone(zone)
+	if err != nil {
+		log.Fatalf("configure arrival zone: %v", err)
+	}
 	server := grpc.NewServer()
-	monitoringv1.RegisterPortMonitoringServer(server, monitoring.NewService())
+	monitoringv1.RegisterPortMonitoringServer(server, service)
 	stopped := make(chan os.Signal, 1)
 	signal.Notify(stopped, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(stopped)
@@ -49,4 +59,25 @@ func main() {
 	if err := server.Serve(listener); err != nil && !errors.Is(err, grpc.ErrServerStopped) {
 		log.Fatalf("serve gRPC: %v", err)
 	}
+}
+
+func arrivalZoneFromEnvironment() (monitoring.ArrivalZone, error) {
+	zone := monitoring.DefaultArrivalZone()
+	for _, field := range []struct {
+		name  string
+		value *float64
+	}{
+		{name: "PORT_LATITUDE", value: &zone.Latitude},
+		{name: "PORT_LONGITUDE", value: &zone.Longitude},
+		{name: "ARRIVAL_ZONE_RADIUS_KM", value: &zone.RadiusKM},
+	} {
+		if value := os.Getenv(field.name); value != "" {
+			parsed, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return monitoring.ArrivalZone{}, fmt.Errorf("%s must be a number: %w", field.name, err)
+			}
+			*field.value = parsed
+		}
+	}
+	return zone, nil
 }

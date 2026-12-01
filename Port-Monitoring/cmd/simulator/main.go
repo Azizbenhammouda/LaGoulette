@@ -7,10 +7,12 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	monitoringv1 "portMonitoring/gen/monitoring/v1"
+	"portMonitoring/monitoring"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -32,6 +34,10 @@ func main() {
 	defer stop()
 
 	client := monitoringv1.NewPortMonitoringClient(connection)
+	zone, err := arrivalZoneFromEnvironment()
+	if err != nil {
+		log.Fatalf("configure arrival zone: %v", err)
+	}
 	alerts, err := client.SubscribeAlerts(ctx, &monitoringv1.SubscribeAlertsRequest{})
 	if err != nil {
 		log.Fatalf("subscribe to alerts: %v", err)
@@ -76,7 +82,7 @@ func main() {
 		case err := <-alertErrors:
 			log.Fatalf("alert stream: %v", err)
 		case <-ticker.C:
-			for _, telemetry := range simulatedReadings(sequence) {
+			for _, telemetry := range simulatedReadings(sequence, zone) {
 				if err := stream.Send(telemetry); err != nil {
 					log.Fatalf("send telemetry: %v", err)
 				}
@@ -92,12 +98,19 @@ func main() {
 	}
 }
 
-func simulatedReadings(sequence uint64) []*monitoringv1.Telemetry {
+func simulatedReadings(sequence uint64, zone monitoring.ArrivalZone) []*monitoringv1.Telemetry {
 	now := timestamppb.Now()
+	const approachSteps = 26
+	step := sequence
+	if step > approachSteps {
+		step = approachSteps
+	}
+	vesselLatitude := zone.Latitude + 0.13 - 0.13*float64(step)/approachSteps
 	vesselSpeed := 8.0
-	switch sequence % 8 {
-	case 4, 5, 6:
+	activity := "APPROACHING"
+	if step == approachSteps {
 		vesselSpeed = 0
+		activity = "ARRIVED"
 	}
 	craneStatus := "ACTIVE"
 	if sequence%20 == 10 {
@@ -108,11 +121,11 @@ func simulatedReadings(sequence uint64) []*monitoringv1.Telemetry {
 			AssetId:        "MSC-042",
 			AssetType:      monitoringv1.AssetType_ASSET_TYPE_VESSEL,
 			ObservedAt:     now,
-			Latitude:       51.95 + float64(sequence%100)*0.001,
-			Longitude:      3.2,
+			Latitude:       vesselLatitude,
+			Longitude:      zone.Longitude,
 			SpeedKnots:     vesselSpeed,
 			HeadingDegrees: 90,
-			Activity:       "APPROACHING",
+			Activity:       activity,
 		},
 		{
 			AssetId:        "TRUCK-017",
@@ -132,4 +145,25 @@ func simulatedReadings(sequence uint64) []*monitoringv1.Telemetry {
 			Activity:        "UNLOADING",
 		},
 	}
+}
+
+func arrivalZoneFromEnvironment() (monitoring.ArrivalZone, error) {
+	zone := monitoring.DefaultArrivalZone()
+	for _, field := range []struct {
+		name  string
+		value *float64
+	}{
+		{name: "PORT_LATITUDE", value: &zone.Latitude},
+		{name: "PORT_LONGITUDE", value: &zone.Longitude},
+		{name: "ARRIVAL_ZONE_RADIUS_KM", value: &zone.RadiusKM},
+	} {
+		if value := os.Getenv(field.name); value != "" {
+			parsed, err := strconv.ParseFloat(value, 64)
+			if err != nil {
+				return monitoring.ArrivalZone{}, fmt.Errorf("%s must be a number: %w", field.name, err)
+			}
+			*field.value = parsed
+		}
+	}
+	return zone, nil
 }

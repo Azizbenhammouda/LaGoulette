@@ -14,9 +14,10 @@ import (
 type Protocol string
 
 const (
-	ProtocolREST    Protocol = "rest"
-	ProtocolGraphQL Protocol = "graphql"
-	ProtocolSOAP    Protocol = "soap"
+	ProtocolREST     Protocol = "rest"
+	ProtocolGraphQL  Protocol = "graphql"
+	ProtocolSOAP     Protocol = "soap"
+	ProtocolWorkflow Protocol = "workflow"
 )
 
 type ServerConfig struct {
@@ -76,6 +77,8 @@ func (c *Config) applyEnvironment() {
 			name = "GRAPHQL_UPSTREAM"
 		case ProtocolSOAP:
 			name = "SOAP_UPSTREAM"
+		case ProtocolWorkflow:
+			name = "WORKFLOW_UPSTREAM"
 		}
 		if upstream := os.Getenv(name); upstream != "" {
 			c.Routes[i].Upstream = upstream
@@ -129,7 +132,7 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("route[%d]: response_header_timeout cannot be negative", i)
 		}
 		switch route.Protocol {
-		case ProtocolREST, ProtocolGraphQL, ProtocolSOAP:
+		case ProtocolREST, ProtocolGraphQL, ProtocolSOAP, ProtocolWorkflow:
 		default:
 			return fmt.Errorf("route[%d]: unsupported HTTP protocol %q", i, route.Protocol)
 		}

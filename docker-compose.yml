@@ -70,8 +70,44 @@ services:
       target: server
     environment:
       GRPC_ADDR: ":9004"
+      PORT_LATITUDE: "51.95"
+      PORT_LONGITUDE: "3.2"
+      ARRIVAL_ZONE_RADIUS_KM: "5"
     expose:
       - "9004"
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: Orchestrator/Dockerfile
+    environment:
+      PORT: ":9005"
+      MONITORING_GRPC_ADDR: port-monitoring:9004
+      REST_BASE_URL: http://port-management:9001
+      SOAP_ENDPOINT: http://douane:9003/ws
+      GRAPHQL_URL: http://port-analytics:9002/query
+      GRAPHQL_SYNC_URL: http://port-analytics:9002/internal/workflows/vessel
+      PORT_LATITUDE: "51.95"
+      PORT_LONGITUDE: "3.2"
+      ARRIVAL_ZONE_RADIUS_KM: "5"
+      DEMO_MODE: "true"
+    depends_on:
+      port-management:
+        condition: service_healthy
+      port-analytics:
+        condition: service_healthy
+      douane:
+        condition: service_healthy
+      port-monitoring:
+        condition: service_started
+    ports:
+      - "9005:9005"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:9005/healthz >/dev/null || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 15s
 
   gateway:
     build:
@@ -82,6 +118,7 @@ services:
       REST_UPSTREAM: http://port-management:9001
       GRAPHQL_UPSTREAM: http://port-analytics:9002
       SOAP_UPSTREAM: http://douane:9003
+      WORKFLOW_UPSTREAM: http://orchestrator:9005
       GRPC_UPSTREAM: port-monitoring:9004
     ports:
       - "8080:8080"
@@ -94,6 +131,8 @@ services:
         condition: service_healthy
       port-monitoring:
         condition: service_started
+      orchestrator:
+        condition: service_healthy
 
   monitoring-simulator:
     build:
@@ -101,9 +140,14 @@ services:
       target: simulator
     environment:
       GRPC_ADDR: port-monitoring:9004
+      PORT_LATITUDE: "51.95"
+      PORT_LONGITUDE: "3.2"
+      ARRIVAL_ZONE_RADIUS_KM: "5"
     depends_on:
       port-monitoring:
         condition: service_started
+      orchestrator:
+        condition: service_healthy
     profiles:
       - demo
 

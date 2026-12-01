@@ -144,7 +144,7 @@ resource "aws_security_group" "backend" {
   for_each = local.backend_services
 
   name        = "${var.project_name}-${var.environment}-${each.key}"
-  description = "Only the gateway can reach ${each.key}."
+  description = each.key == "orchestrator" ? "Gateway can reach the orchestrator." : "Gateway and orchestrator can reach ${each.key}."
   vpc_id      = aws_vpc.smartport.id
 
   ingress {
@@ -161,6 +161,20 @@ resource "aws_security_group" "backend" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "orchestrator_to_backends" {
+  for_each = {
+    for name, service in local.backend_services : name => service
+    if name != "orchestrator"
+  }
+
+  security_group_id            = aws_security_group.backend[each.key].id
+  referenced_security_group_id = aws_security_group.backend["orchestrator"].id
+  description                  = "Orchestrator access to ${each.key}"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  ip_protocol                  = "tcp"
 }
 
 resource "aws_security_group" "database" {

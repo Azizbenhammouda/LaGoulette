@@ -6,9 +6,11 @@ package graph
 // here.
 import (
 	"portAnalytics/graph/model"
+	"sync"
 )
 
 type Resolver struct {
+	mu         sync.RWMutex
 	vessels    []*model.Vessel
 	berths     []*model.Berth
 	containers map[string][]*model.Container        // key: vessel ID

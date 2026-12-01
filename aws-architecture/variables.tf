@@ -38,7 +38,7 @@ variable "vpc_cidr" {
 }
 
 variable "image_tag" {
-  description = "Tag used for the five service images in ECR."
+  description = "Tag used for the six application images in ECR."
   type        = string
   default     = "latest"
 }
@@ -58,6 +58,35 @@ variable "enable_simulator" {
   description = "Run a telemetry simulator task for demonstrations."
   type        = bool
   default     = false
+}
+
+variable "demo_mode" {
+  description = "Allow the orchestrator to create a demo berth when no berth is available."
+  type        = bool
+  default     = false
+}
+
+variable "port_latitude" {
+  description = "Latitude of the port arrival-zone center."
+  type        = number
+  default     = 51.95
+}
+
+variable "port_longitude" {
+  description = "Longitude of the port arrival-zone center."
+  type        = number
+  default     = 3.2
+}
+
+variable "arrival_zone_radius_km" {
+  description = "Radius of the vessel arrival geofence in kilometres."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.arrival_zone_radius_km > 0
+    error_message = "arrival_zone_radius_km must be greater than zero."
+  }
 }
 
 variable "db_instance_class" {
