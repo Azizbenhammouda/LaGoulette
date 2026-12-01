@@ -10,6 +10,7 @@ type VesselRepository interface {
 	GetByID(uuid.UUID) (*Vessel, error)
 	GetByIMO(string) (*Vessel, error)
 	List() ([]Vessel, error)
+	ListInPort() ([]Vessel, error)
 	Update(*Vessel) error
 	Delete(uuid.UUID) error
 }
@@ -44,13 +45,28 @@ func (vr vesselRepository) GetByIMO(imo string) (*Vessel, error) {
 }
 func (vr vesselRepository) List() ([]Vessel, error) {
 	var vs []Vessel
-	if err := vr.db.Where("status = ?", true).Find(&vs).Error; err != nil {
+	if err := vr.db.Order("arrival DESC").Find(&vs).Error; err != nil {
+		return nil, err
+	}
+	return vs, nil
+}
+
+func (vr vesselRepository) ListInPort() ([]Vessel, error) {
+	var vs []Vessel
+	if err := vr.db.Where("status = ?", true).Order("arrival DESC").Find(&vs).Error; err != nil {
 		return nil, err
 	}
 	return vs, nil
 }
 func (vr vesselRepository) Update(v *Vessel) error {
-	return vr.db.Save(v).Error
+	result := vr.db.Model(&Vessel{}).Where("id = ?", v.ID).Select("*").Updates(v)
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func (vr vesselRepository) Delete(id uuid.UUID) error {

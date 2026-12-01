@@ -14,7 +14,7 @@ import (
 
 func main() {
 	dsn := os.Getenv("POSTGRES_CONFIG")
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{TranslateError: true})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -36,13 +36,19 @@ func main() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/vessels", vesselHandler.Register)
 	mux.HandleFunc("GET /api/vessels", vesselHandler.List)
+	mux.HandleFunc("GET /api/vessels/in-port", vesselHandler.ListInPort)
 	mux.HandleFunc("GET /api/vessels/{id}", vesselHandler.GetVessel)
 	mux.HandleFunc("PATCH /api/vessels/{id}", vesselHandler.Update)
 	mux.HandleFunc("DELETE /api/vessels/{id}", vesselHandler.Delete)
+	mux.HandleFunc("POST /api/berths", berthHandler.Create)
 	mux.HandleFunc("GET /api/berths", berthHandler.List)
 	mux.HandleFunc("GET /api/berths/available", berthHandler.ListAvailable)
+	mux.HandleFunc("GET /api/berths/{id}", berthHandler.Get)
+	mux.HandleFunc("PATCH /api/berths/{id}", berthHandler.Update)
+	mux.HandleFunc("DELETE /api/berths/{id}", berthHandler.Delete)
 	mux.HandleFunc("POST /api/berth-reservations", berthHandler.ReserveBerth)
 	mux.HandleFunc("GET /api/berth-reservations/{id}", berthHandler.GetReserve)
+	mux.HandleFunc("DELETE /api/berth-reservations/{id}", berthHandler.ReleaseBerth)
 	fmt.Println("Server Running..")
 	err = http.ListenAndServe(":8080", mux)
 	if err != nil {

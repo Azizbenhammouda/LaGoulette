@@ -14,6 +14,7 @@ type BerthRepository interface {
 	GetByName(string) (*Berth, error)
 	ListByStatus(string) ([]Berth, error)
 	Reserve(string) (*Berth, bool, error)
+	Release(uuid.UUID) (*Berth, bool, error)
 }
 
 type berthRepository struct {
@@ -31,7 +32,17 @@ func (br berthRepository) Create(b *Berth) error {
 }
 
 func (br berthRepository) Update(b *Berth) error {
-	return br.db.Save(b).Error
+	result := br.db.Model(&Berth{}).Where("id = ?", b.ID).Updates(map[string]string{
+		"name":     b.Name,
+		"terminal": b.Terminal,
+	})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
 }
 
 func (br berthRepository) List() ([]Berth, error) {
@@ -68,7 +79,7 @@ func (br berthRepository) GetByName(name string) (*Berth, error) {
 }
 
 func (br berthRepository) Delete(id uuid.UUID) error {
-	result := br.db.Delete(&Berth{}, "id = ?", id)
+	result := br.db.Where("status = ?", StatusAvailable).Delete(&Berth{}, "id = ?", id)
 	if result.Error != nil {
 		return result.Error
 	}
@@ -79,8 +90,8 @@ func (br berthRepository) Delete(id uuid.UUID) error {
 }
 func (br berthRepository) Reserve(name string) (*Berth, bool, error) {
 	result := br.db.Model(&Berth{}).
-		Where("name = ? AND status = ?", name, "available").
-		Update("status", "occupied")
+		Where("name = ? AND status = ?", name, StatusAvailable).
+		Update("status", StatusOccupied)
 
 	if result.Error != nil {
 		return nil, false, result.Error
@@ -90,6 +101,23 @@ func (br berthRepository) Reserve(name string) (*Berth, bool, error) {
 	}
 
 	b, err := br.GetByName(name)
+	if err != nil {
+		return nil, false, err
+	}
+	return b, true, nil
+}
+
+func (br berthRepository) Release(id uuid.UUID) (*Berth, bool, error) {
+	result := br.db.Model(&Berth{}).
+		Where("id = ? AND status = ?", id, StatusOccupied).
+		Update("status", StatusAvailable)
+	if result.Error != nil {
+		return nil, false, result.Error
+	}
+	if result.RowsAffected == 0 {
+		return nil, false, nil
+	}
+	b, err := br.GetByID(id)
 	if err != nil {
 		return nil, false, err
 	}

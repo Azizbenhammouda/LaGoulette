@@ -26,9 +26,12 @@ func (vh vesselHandler) Register(w http.ResponseWriter, req *http.Request) {
 	}
 	vessel, err := vh.service.Register(input)
 	if err != nil {
-		if errors.Is(err, ErrVesselExists) {
+		switch {
+		case errors.Is(err, ErrVesselExists):
 			w.WriteHeader(http.StatusConflict)
-		} else {
+		case errors.Is(err, ErrInvalidInput):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		default:
 			w.WriteHeader(http.StatusInternalServerError)
 		}
 		return
@@ -41,6 +44,16 @@ func (vh vesselHandler) List(w http.ResponseWriter, req *http.Request) {
 	vessels, err := vh.service.ListVessels()
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	json.NewEncoder(w).Encode(vessels)
+}
+func (vh vesselHandler) ListInPort(w http.ResponseWriter, req *http.Request) {
+	vessels, err := vh.service.ListVesselsInPort()
+	if err != nil {
+		http.Error(w, "Failed to retrieve vessels in port", http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -82,15 +95,19 @@ func (vh vesselHandler) Update(w http.ResponseWriter, req *http.Request) {
 	}
 	err = vh.service.Update(vesselID, up)
 	if err != nil {
-		if errors.Is(err, ErrVesselNotFound) {
+		switch {
+		case errors.Is(err, ErrVesselNotFound):
 			w.WriteHeader(http.StatusNotFound)
-			return
-		} else {
+		case errors.Is(err, ErrInvalidInput):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+		case errors.Is(err, ErrVesselExists):
+			http.Error(w, err.Error(), http.StatusConflict)
+		default:
 			w.WriteHeader(http.StatusInternalServerError)
-			return
 		}
+		return
 	}
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(http.StatusNoContent)
 }
 func (vh vesselHandler) Delete(w http.ResponseWriter, req *http.Request) {
 	idStr := req.PathValue("id")
@@ -109,5 +126,5 @@ func (vh vesselHandler) Delete(w http.ResponseWriter, req *http.Request) {
 			return
 		}
 	}
-	w.WriteHeader(http.StatusOK)
+	w.WriteHeader(http.StatusNoContent)
 }

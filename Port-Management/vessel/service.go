@@ -2,15 +2,18 @@ package vessel
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
-var ErrInvalidInput = errors.New("invalid Input")
-var ErrVesselNotFound = errors.New("vessel not found")
-var ErrVesselExists = errors.New("vessel is already in the port")
+var (
+	ErrInvalidInput   = errors.New("invalid input")
+	ErrVesselNotFound = errors.New("vessel not found")
+	ErrVesselExists   = errors.New("vessel with this IMO already exists")
+)
 
 type RegisterInput struct {
 	IMO        string `json:"imo"`
@@ -30,6 +33,7 @@ type VesselService interface {
 	Register(RegisterInput) (*Vessel, error)
 	GetVessel(uuid.UUID) (*Vessel, error)
 	ListVessels() ([]Vessel, error)
+	ListVesselsInPort() ([]Vessel, error)
 	Delete(uuid.UUID) error
 	Update(uuid.UUID, RequestUpdate) error
 }
@@ -43,6 +47,14 @@ func NewVesselService(repo VesselRepository) VesselService {
 	}
 }
 func (vs vesselService) Register(input RegisterInput) (*Vessel, error) {
+	input.IMO = strings.TrimSpace(input.IMO)
+	input.Name = strings.TrimSpace(input.Name)
+	input.Flag = strings.TrimSpace(input.Flag)
+	input.VesselType = strings.TrimSpace(input.VesselType)
+	if input.IMO == "" || input.Name == "" {
+		return nil, ErrInvalidInput
+	}
+
 	existingVessel, err := vs.repo.GetByIMO(input.IMO)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, err
@@ -61,6 +73,9 @@ func (vs vesselService) Register(input RegisterInput) (*Vessel, error) {
 	}
 	err = vs.repo.Create(&v)
 	if err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return nil, ErrVesselExists
+		}
 		return nil, err
 	}
 	return &v, nil
@@ -78,6 +93,9 @@ func (vs vesselService) GetVessel(id uuid.UUID) (*Vessel, error) {
 func (vs vesselService) ListVessels() ([]Vessel, error) {
 	return vs.repo.List()
 }
+func (vs vesselService) ListVesselsInPort() ([]Vessel, error) {
+	return vs.repo.ListInPort()
+}
 func (vs vesselService) Delete(id uuid.UUID) error {
 	err := vs.repo.Delete(id)
 	if err != nil {
@@ -89,6 +107,20 @@ func (vs vesselService) Delete(id uuid.UUID) error {
 	return nil
 }
 func (vs vesselService) Update(id uuid.UUID, req RequestUpdate) error {
+	if req.Name == nil && req.Status == nil && req.Flag == nil && req.VesselType == nil &&
+		req.Arrival == nil && req.Departure == nil {
+		return ErrInvalidInput
+	}
+	if req.Arrival != nil && req.Departure != nil {
+		return ErrInvalidInput
+	}
+	if req.Arrival != nil && req.Status != nil && !*req.Status {
+		return ErrInvalidInput
+	}
+	if req.Departure != nil && req.Status != nil && *req.Status {
+		return ErrInvalidInput
+	}
+
 	v, err := vs.repo.GetByID(id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -96,25 +128,40 @@ func (vs vesselService) Update(id uuid.UUID, req RequestUpdate) error {
 		}
 		return err
 	}
+	if req.Arrival != nil && v.Departure != nil && req.Arrival.Before(*v.Departure) {
+		return ErrInvalidInput
+	}
+	if req.Departure != nil && v.Arrival != nil && req.Departure.Before(*v.Arrival) {
+		return ErrInvalidInput
+	}
 	if req.Name != nil {
-		v.Name = *req.Name
+		v.Name = strings.TrimSpace(*req.Name)
+		if v.Name == "" {
+			return ErrInvalidInput
+		}
 	}
 	if req.Flag != nil {
-		v.Flag = *req.Flag
+		v.Flag = strings.TrimSpace(*req.Flag)
+	}
+	if req.VesselType != nil {
+		v.VesselType = strings.TrimSpace(*req.VesselType)
+	}
+	if req.Departure != nil {
+		v.Departure = req.Departure
+		v.Status = false
+	}
+	if req.Arrival != nil {
+		v.Arrival = req.Arrival
+		v.Departure = nil
+		v.Status = true
 	}
 	if req.Status != nil {
 		v.Status = *req.Status
 	}
-	if req.VesselType != nil {
-		v.VesselType = *req.VesselType
-	}
-	if req.Departure != nil {
-		v.Departure = req.Departure
-	}
-	if req.Arrival != nil {
-		v.Arrival = req.Arrival
-	}
 	if err := vs.repo.Update(v); err != nil {
+		if errors.Is(err, gorm.ErrDuplicatedKey) {
+			return ErrVesselExists
+		}
 		return err
 	}
 	return nil
