@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package monitoring.v1;
+
+option go_package = "portMonitoring/gen/monitoring/v1;monitoringv1";
+
+import "google/protobuf/timestamp.proto";
+
+service PortMonitoring {
+  // Sensors stream telemetry to the monitoring service.
+  rpc StreamTelemetry(stream Telemetry) returns (IngestSummary);
+  // Clients receive operational alerts as soon as they are detected.
+  rpc SubscribeAlerts(SubscribeAlertsRequest) returns (stream OperationalAlert);
+  rpc GetLatestTelemetry(GetLatestTelemetryRequest) returns (Telemetry);
+}
+
+enum AssetType {
+  ASSET_TYPE_UNSPECIFIED = 0;
+  ASSET_TYPE_VESSEL = 1;
+  ASSET_TYPE_TRUCK = 2;
+  ASSET_TYPE_CRANE = 3;
+}
+
+message Telemetry {
+  string asset_id = 1;
+  AssetType asset_type = 2;
+  google.protobuf.Timestamp observed_at = 3;
+
+  // Vessel and truck location; crane sensors may leave these at zero.
+  double latitude = 4;
+  double longitude = 5;
+  double speed_knots = 6;
+  double heading_degrees = 7;
+
+  // Used by equipment sensors such as container cranes.
+  string equipment_status = 8;
+  string activity = 9;
+}
+
+message IngestSummary {
+  uint64 accepted_count = 1;
+  uint64 alert_count = 2;
+}
+
+message SubscribeAlertsRequest {
+  string asset_id = 1;
+}
+
+message OperationalAlert {
+  string id = 1;
+  string asset_id = 2;
+  AssetType asset_type = 3;
+  string severity = 4;
+  string code = 5;
+  string message = 6;
+  google.protobuf.Timestamp detected_at = 7;
+}
+
+message GetLatestTelemetryRequest {
+  string asset_id = 1;
+}
