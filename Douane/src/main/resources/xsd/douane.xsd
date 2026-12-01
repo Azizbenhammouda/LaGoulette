@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="https://smartport.example.com/douane"
+           targetNamespace="https://smartport.example.com/douane"
+           elementFormDefault="qualified">
+
+    <xs:complexType name="VesselRecord">
+        <xs:sequence>
+            <xs:element name="imo" type="xs:string"/>
+            <xs:element name="name" type="xs:string"/>
+            <xs:element name="flag" type="xs:string"/>
+            <xs:element name="vesselType" type="xs:string"/>
+            <xs:element name="registeredAt" type="xs:dateTime"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="DeclarationRecord">
+        <xs:sequence>
+            <xs:element name="declarationNumber" type="xs:string"/>
+            <xs:element name="vesselIMO" type="xs:string"/>
+            <xs:element name="cargoDescription" type="xs:string"/>
+            <xs:element name="documentReference" type="xs:string"/>
+            <xs:element name="customsStatus" type="xs:string"/>
+            <xs:element name="clearanceStatus" type="xs:string"/>
+            <xs:element name="submittedAt" type="xs:dateTime"/>
+            <xs:element name="verifiedAt" type="xs:dateTime" minOccurs="0"/>
+            <xs:element name="clearedAt" type="xs:dateTime" minOccurs="0"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="RegisterVesselRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="imo" type="xs:string"/>
+                <xs:element name="name" type="xs:string"/>
+                <xs:element name="flag" type="xs:string"/>
+                <xs:element name="vesselType" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="RegisterVesselResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="registered" type="xs:boolean"/>
+                <xs:element name="code" type="xs:string" minOccurs="0"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="vessel" type="tns:VesselRecord" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="SubmitCustomsDeclarationRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationNumber" type="xs:string"/>
+                <xs:element name="vesselIMO" type="xs:string"/>
+                <xs:element name="cargoDescription" type="xs:string"/>
+                <xs:element name="documentReference" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="SubmitCustomsDeclarationResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="accepted" type="xs:boolean"/>
+                <xs:element name="code" type="xs:string" minOccurs="0"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="declaration" type="tns:DeclarationRecord" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="VerifyCustomsDeclarationRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationNumber" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="VerifyCustomsDeclarationResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="verified" type="xs:boolean"/>
+                <xs:element name="code" type="xs:string" minOccurs="0"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="declaration" type="tns:DeclarationRecord" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="ValidateCargoClearanceRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationNumber" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="ValidateCargoClearanceResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="cleared" type="xs:boolean"/>
+                <xs:element name="code" type="xs:string" minOccurs="0"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="declaration" type="tns:DeclarationRecord" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetVesselHistoryRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="imo" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="GetVesselHistoryResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="found" type="xs:boolean"/>
+                <xs:element name="code" type="xs:string" minOccurs="0"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element name="vessel" type="tns:VesselRecord" minOccurs="0"/>
+                <xs:element name="declaration" type="tns:DeclarationRecord" minOccurs="0" maxOccurs="unbounded"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+</xs:schema>
