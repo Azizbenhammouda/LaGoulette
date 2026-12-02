@@ -124,7 +124,7 @@ func simulatedReadings(sequence uint64, zone monitoring.ArrivalZone) []*monitori
 			Latitude:       vesselLatitude,
 			Longitude:      zone.Longitude,
 			SpeedKnots:     vesselSpeed,
-			HeadingDegrees: 90,
+			HeadingDegrees: 180, // sailing due south towards the port
 			Activity:       activity,
 		},
 		{

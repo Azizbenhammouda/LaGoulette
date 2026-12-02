@@ -17,7 +17,6 @@ type Config struct {
 	RESTBaseURL       string
 	SOAPEndpoint      string
 	GraphQLURL        string
-	GraphQLSyncURL    string
 	PostgresConfig    string
 	RedisAddress      string
 	RedisPassword     string
@@ -29,11 +28,14 @@ type Config struct {
 	KafkaEventsTopic  string
 	KafkaGroupID      string
 	KafkaTLSEnabled   bool
-	ArrivalZone       monitoring.ArrivalZone
-	DemoMode          bool
-	DefaultBerthName  string
-	DefaultTerminal   string
-	DefaultProfile    VesselProfile
+	// Used when the orchestrator creates its topics at startup.
+	KafkaTopicPartitions   int
+	KafkaReplicationFactor int
+	ArrivalZone            monitoring.ArrivalZone
+	DemoMode               bool
+	DefaultBerthName       string
+	DefaultTerminal        string
+	DefaultProfile         VesselProfile
 }
 
 func loadConfig() (Config, error) {
@@ -85,25 +87,26 @@ func loadConfig() (Config, error) {
 	}
 
 	cfg := Config{
-		ListenAddress:     envOrDefault("PORT", ":9005"),
-		MonitoringAddress: envOrDefault("MONITORING_GRPC_ADDR", "localhost:9004"),
-		RESTBaseURL:       strings.TrimRight(envOrDefault("REST_BASE_URL", "http://localhost:9001"), "/"),
-		SOAPEndpoint:      strings.TrimRight(envOrDefault("SOAP_ENDPOINT", "http://localhost:9003/ws"), "/"),
-		GraphQLURL:        envOrDefault("GRAPHQL_URL", "http://localhost:9002/query"),
-		GraphQLSyncURL:    envOrDefault("GRAPHQL_SYNC_URL", "http://localhost:9002/internal/workflows/vessel"),
-		PostgresConfig:    strings.TrimSpace(os.Getenv("POSTGRES_CONFIG")),
-		RedisAddress:      envOrDefault("REDIS_ADDR", "localhost:6379"),
-		RedisPassword:     strings.TrimSpace(os.Getenv("REDIS_PASSWORD")),
-		RedisCacheTTL:     60 * time.Second,
-		AlertDedupTTL:     24 * time.Hour,
-		KafkaBrokers:      splitList(envOrDefault("KAFKA_BROKERS", "localhost:9092")),
-		KafkaAlertsTopic:  envOrDefault("KAFKA_ALERTS_TOPIC", "monitoring.alerts"),
-		KafkaEventsTopic:  envOrDefault("KAFKA_WORKFLOW_EVENTS_TOPIC", "workflow.events"),
-		KafkaGroupID:      envOrDefault("KAFKA_CONSUMER_GROUP", "smartport-orchestrator"),
-		ArrivalZone:       zone,
-		DefaultBerthName:  envOrDefault("DEFAULT_BERTH_NAME", "Berth-A1"),
-		DefaultTerminal:   envOrDefault("DEFAULT_TERMINAL", "Container Terminal"),
-		DefaultProfile:    profile,
+		ListenAddress:          envOrDefault("PORT", ":9005"),
+		MonitoringAddress:      envOrDefault("MONITORING_GRPC_ADDR", "localhost:9004"),
+		RESTBaseURL:            strings.TrimRight(envOrDefault("REST_BASE_URL", "http://localhost:9001"), "/"),
+		SOAPEndpoint:           strings.TrimRight(envOrDefault("SOAP_ENDPOINT", "http://localhost:9003/ws"), "/"),
+		GraphQLURL:             envOrDefault("GRAPHQL_URL", "http://localhost:9002/query"),
+		PostgresConfig:         strings.TrimSpace(os.Getenv("POSTGRES_CONFIG")),
+		RedisAddress:           envOrDefault("REDIS_ADDR", "localhost:6379"),
+		RedisPassword:          strings.TrimSpace(os.Getenv("REDIS_PASSWORD")),
+		RedisCacheTTL:          60 * time.Second,
+		AlertDedupTTL:          24 * time.Hour,
+		KafkaBrokers:           splitList(envOrDefault("KAFKA_BROKERS", "localhost:9092")),
+		KafkaAlertsTopic:       envOrDefault("KAFKA_ALERTS_TOPIC", "monitoring.alerts"),
+		KafkaEventsTopic:       envOrDefault("KAFKA_WORKFLOW_EVENTS_TOPIC", "workflow.events"),
+		KafkaGroupID:           envOrDefault("KAFKA_CONSUMER_GROUP", "smartport-orchestrator"),
+		KafkaTopicPartitions:   3,
+		KafkaReplicationFactor: 1,
+		ArrivalZone:            zone,
+		DefaultBerthName:       envOrDefault("DEFAULT_BERTH_NAME", "Berth-A1"),
+		DefaultTerminal:        envOrDefault("DEFAULT_TERMINAL", "Container Terminal"),
+		DefaultProfile:         profile,
 	}
 	if value := strings.TrimSpace(os.Getenv("DEMO_MODE")); value != "" {
 		enabled, err := strconv.ParseBool(value)
@@ -140,11 +143,22 @@ func loadConfig() (Config, error) {
 		}
 		cfg.KafkaTLSEnabled = enabled
 	}
+	for name, target := range map[string]*int{
+		"KAFKA_TOPIC_PARTITIONS":   &cfg.KafkaTopicPartitions,
+		"KAFKA_REPLICATION_FACTOR": &cfg.KafkaReplicationFactor,
+	} {
+		if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+			parsed, err := strconv.Atoi(value)
+			if err != nil || parsed < 1 {
+				return Config{}, fmt.Errorf("%s must be a positive integer", name)
+			}
+			*target = parsed
+		}
+	}
 	for name, address := range map[string]string{
-		"REST_BASE_URL":    cfg.RESTBaseURL,
-		"SOAP_ENDPOINT":    cfg.SOAPEndpoint,
-		"GRAPHQL_URL":      cfg.GraphQLURL,
-		"GRAPHQL_SYNC_URL": cfg.GraphQLSyncURL,
+		"REST_BASE_URL": cfg.RESTBaseURL,
+		"SOAP_ENDPOINT": cfg.SOAPEndpoint,
+		"GRAPHQL_URL":   cfg.GraphQLURL,
 	} {
 		parsed, err := url.ParseRequestURI(address)
 		if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {

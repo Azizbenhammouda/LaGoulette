@@ -24,18 +24,19 @@ func NewKafkaAlertPublisher(brokers []string, topic string, tlsEnabled bool) (*K
 	if strings.TrimSpace(topic) == "" {
 		return nil, fmt.Errorf("Kafka alert topic is required")
 	}
-	var transport *kafka.Transport
-	if tlsConfig := kafkaTLSConfig(tlsEnabled); tlsConfig != nil {
-		transport = &kafka.Transport{TLS: tlsConfig}
-	}
-	return &KafkaAlertPublisher{writer: &kafka.Writer{
+	writer := &kafka.Writer{
 		Addr:                   kafka.TCP(brokers...),
 		Topic:                  topic,
 		Balancer:               &kafka.Hash{},
 		RequiredAcks:           kafka.RequireAll,
 		AllowAutoTopicCreation: true,
-		Transport:              transport,
-	}}, nil
+	}
+	// Only set Transport when TLS is enabled: assigning a nil *kafka.Transport to the
+	// RoundTripper interface yields a non-nil interface and panics on first write.
+	if tlsConfig := kafkaTLSConfig(tlsEnabled); tlsConfig != nil {
+		writer.Transport = &kafka.Transport{TLS: tlsConfig}
+	}
+	return &KafkaAlertPublisher{writer: writer}, nil
 }
 
 func (p *KafkaAlertPublisher) PublishAlert(ctx context.Context, alert *monitoringv1.OperationalAlert) error {

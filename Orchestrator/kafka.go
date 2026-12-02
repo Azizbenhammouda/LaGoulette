@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"fmt"
 	"log"
+	"net"
+	"strconv"
 	"time"
 
 	monitoringv1 "portMonitoring/gen/monitoring/v1"
@@ -18,11 +21,12 @@ func newAlertReader(config Config) *kafka.Reader {
 		tlsConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
 	return kafka.NewReader(kafka.ReaderConfig{
-		Brokers:  config.KafkaBrokers,
-		Topic:    config.KafkaAlertsTopic,
-		GroupID:  config.KafkaGroupID,
-		MinBytes: 1,
-		MaxBytes: 10e6,
+		Brokers:               config.KafkaBrokers,
+		Topic:                 config.KafkaAlertsTopic,
+		GroupID:               config.KafkaGroupID,
+		MinBytes:              1,
+		MaxBytes:              10e6,
+		WatchPartitionChanges: true,
 		Dialer: &kafka.Dialer{
 			Timeout: 10 * time.Second,
 			TLS:     tlsConfig,
@@ -31,18 +35,54 @@ func newAlertReader(config Config) *kafka.Reader {
 }
 
 func newWorkflowEventWriter(config Config) *kafka.Writer {
-	var transport *kafka.Transport
-	if config.KafkaTLSEnabled {
-		transport = &kafka.Transport{TLS: &tls.Config{MinVersion: tls.VersionTLS12}}
-	}
-	return &kafka.Writer{
+	writer := &kafka.Writer{
 		Addr:                   kafka.TCP(config.KafkaBrokers...),
 		Topic:                  config.KafkaEventsTopic,
 		Balancer:               &kafka.Hash{},
 		RequiredAcks:           kafka.RequireAll,
 		AllowAutoTopicCreation: true,
-		Transport:              transport,
 	}
+	// Only set Transport when TLS is enabled: a nil *kafka.Transport stored in the
+	// RoundTripper interface is not a nil interface and panics on first write.
+	if config.KafkaTLSEnabled {
+		writer.Transport = &kafka.Transport{TLS: &tls.Config{MinVersion: tls.VersionTLS12}}
+	}
+	return writer
+}
+
+// ensureKafkaTopics creates the alert and workflow-event topics if they do not exist yet.
+// A consumer group that joins before its topic exists is assigned no partitions and
+// never receives messages, so this must run before the alert reader starts.
+func ensureKafkaTopics(ctx context.Context, config Config) error {
+	dialer := &kafka.Dialer{Timeout: 10 * time.Second, TLS: kafkaTLSConfig(config.KafkaTLSEnabled)}
+	connection, err := dialer.DialContext(ctx, "tcp", config.KafkaBrokers[0])
+	if err != nil {
+		return fmt.Errorf("connect to Kafka: %w", err)
+	}
+	defer connection.Close()
+	controller, err := connection.Controller()
+	if err != nil {
+		return fmt.Errorf("find Kafka controller: %w", err)
+	}
+	controllerConnection, err := dialer.DialContext(ctx, "tcp",
+		net.JoinHostPort(controller.Host, strconv.Itoa(controller.Port)))
+	if err != nil {
+		return fmt.Errorf("connect to Kafka controller: %w", err)
+	}
+	defer controllerConnection.Close()
+	topics := make([]kafka.TopicConfig, 0, 2)
+	for _, topic := range []string{config.KafkaAlertsTopic, config.KafkaEventsTopic} {
+		topics = append(topics, kafka.TopicConfig{
+			Topic:             topic,
+			NumPartitions:     config.KafkaTopicPartitions,
+			ReplicationFactor: config.KafkaReplicationFactor,
+		})
+	}
+	// CreateTopics ignores topics that already exist.
+	if err := controllerConnection.CreateTopics(topics...); err != nil {
+		return fmt.Errorf("create Kafka topics: %w", err)
+	}
+	return nil
 }
 
 func (e *WorkflowEngine) ConsumeAlerts(ctx context.Context, reader *kafka.Reader, brokers []string, tlsEnabled bool) {

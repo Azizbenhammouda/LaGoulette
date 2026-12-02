@@ -83,12 +83,23 @@ func (c *RESTClient) AllocateBerth(ctx context.Context, config Config) (PortBert
 		return PortBerth{}, fmt.Errorf("list available berths: %w", err)
 	}
 	if len(available) == 0 && config.DemoMode {
-		createErr := c.doJSON(ctx, http.MethodPost, "/api/berths", map[string]string{
-			"name":     config.DefaultBerthName,
-			"terminal": config.DefaultTerminal,
-		}, nil)
-		if createErr != nil && !hasHTTPStatus(createErr, http.StatusConflict) {
-			return PortBerth{}, fmt.Errorf("create demo berth: %w", createErr)
+		// Existing berths are all occupied, so the default name may already be taken:
+		// try Berth-A1, Berth-A1-2, Berth-A1-3, ... until one can be created.
+		for attempt := 1; attempt <= 50; attempt++ {
+			name := config.DefaultBerthName
+			if attempt > 1 {
+				name = fmt.Sprintf("%s-%d", config.DefaultBerthName, attempt)
+			}
+			createErr := c.doJSON(ctx, http.MethodPost, "/api/berths", map[string]string{
+				"name":     name,
+				"terminal": config.DefaultTerminal,
+			}, nil)
+			if createErr == nil {
+				break
+			}
+			if !hasHTTPStatus(createErr, http.StatusConflict) {
+				return PortBerth{}, fmt.Errorf("create demo berth: %w", createErr)
+			}
 		}
 		if err := c.doJSON(ctx, http.MethodGet, "/api/berths/available", nil, &available); err != nil {
 			return PortBerth{}, fmt.Errorf("reload available berths: %w", err)

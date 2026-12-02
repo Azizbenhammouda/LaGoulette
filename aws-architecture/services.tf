@@ -7,7 +7,13 @@ locals {
       { name = "REDIS_CACHE_TTL", value = "60s" }
     ]
     "port-analytics" = [
-      { name = "PORT", value = "9002" }
+      { name = "PORT", value = "9002" },
+      { name = "PLAYGROUND_QUERY_ENDPOINT", value = "/graphql/query" },
+      { name = "PORT_MANAGEMENT_URL", value = "http://port-management.${local.service_discovery_domain}:9001" },
+      { name = "ORCHESTRATOR_URL", value = "http://orchestrator.${local.service_discovery_domain}:9005" },
+      { name = "DOUANE_SOAP_URL", value = "http://douane.${local.service_discovery_domain}:9003/ws" },
+      { name = "MONITORING_GRPC_ADDR", value = "port-monitoring.${local.service_discovery_domain}:9004" },
+      { name = "ALERT_RETENTION", value = "30m" }
     ]
     "douane" = [
       { name = "PORT", value = "9003" },
@@ -38,7 +44,6 @@ locals {
       { name = "REST_BASE_URL", value = "http://port-management.${local.service_discovery_domain}:9001" },
       { name = "SOAP_ENDPOINT", value = "http://douane.${local.service_discovery_domain}:9003/ws" },
       { name = "GRAPHQL_URL", value = "http://port-analytics.${local.service_discovery_domain}:9002/query" },
-      { name = "GRAPHQL_SYNC_URL", value = "http://port-analytics.${local.service_discovery_domain}:9002/internal/workflows/vessel" },
       { name = "PORT_LATITUDE", value = tostring(var.port_latitude) },
       { name = "PORT_LONGITUDE", value = tostring(var.port_longitude) },
       { name = "ARRIVAL_ZONE_RADIUS_KM", value = tostring(var.arrival_zone_radius_km) },

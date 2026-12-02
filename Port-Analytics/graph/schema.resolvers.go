@@ -11,22 +11,34 @@ import (
 	"portAnalytics/graph/model"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Vessels is the resolver for the vessels field.
 func (r *queryResolver) Vessels(ctx context.Context) ([]*model.Vessel, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return append([]*model.Vessel(nil), r.vessels...), nil
+	s := r.data(ctx)
+	vessels, err := s.Vessels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	result := make([]*model.Vessel, 0, len(vessels))
+	for _, v := range vessels {
+		result = append(result, s.buildVessel(ctx, v))
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Name < result[j].Name })
+	return result, nil
 }
 
 // Vessel is the resolver for the vessel field.
 func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	for _, v := range r.vessels {
-		if v.ID == id {
-			return v, nil
+	s := r.data(ctx)
+	vessels, err := s.Vessels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	for _, v := range vessels {
+		if v.ID == id || v.IMO == id {
+			return s.buildVessel(ctx, v), nil
 		}
 	}
 	return nil, nil
@@ -34,34 +46,41 @@ func (r *queryResolver) Vessel(ctx context.Context, id string) (*model.Vessel, e
 
 // Alerts is the resolver for the alerts field.
 func (r *queryResolver) Alerts(ctx context.Context) ([]*model.OperationalAlert, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
 	result := make([]*model.OperationalAlert, 0)
-	for _, alerts := range r.alerts {
-		for _, alert := range alerts {
-			if strings.EqualFold(alert.Status, "ACTIVE") {
-				result = append(result, alert)
-			}
-		}
+	if r.sources.Alerts == nil {
+		return result, nil
 	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].ID < result[j].ID
-	})
+	vesselByAsset := r.data(ctx).assetVessels(ctx)
+	for _, alert := range r.sources.Alerts.RecentAlerts() {
+		result = append(result, toModelAlert(alert, vesselByAsset[alert.AssetID]))
+	}
 	return result, nil
 }
 
 // Analytics is the resolver for the analytics field.
 func (r *queryResolver) Analytics(ctx context.Context) (*model.PortAnalytics, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+	s := r.data(ctx)
+	vessels, err := s.Vessels(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	berths, err := s.Berths(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	containers, err := s.Containers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+
 	analytics := &model.PortAnalytics{
-		VesselCount:         int32(len(r.vessels)),
+		VesselCount:         int32(len(vessels)),
+		ContainerCount:      int32(len(containers)),
 		TerminalCongestion:  make([]*model.TerminalCongestion, 0),
 		ContainerProcessing: make([]*model.ContainerStatusCount, 0),
 	}
-
-	for _, vessel := range r.vessels {
-		switch strings.ToUpper(vessel.Status) {
+	for _, v := range vessels {
+		switch vesselStatus(v) {
 		case "ARRIVING":
 			analytics.ArrivingVessels++
 		case "DOCKED":
@@ -71,120 +90,143 @@ func (r *queryResolver) Analytics(ctx context.Context) (*model.PortAnalytics, er
 		}
 	}
 
-	containerCounts := make(map[string]int32)
-	for _, containers := range r.containers {
-		analytics.ContainerCount += int32(len(containers))
-		for _, container := range containers {
-			status := strings.ToUpper(container.Status)
-			containerCounts[status]++
+	statusCounts := map[string]int32{}
+	for _, c := range containers {
+		statusCounts[strings.ToUpper(c.Status)]++
+	}
+	// Lifecycle order rather than alphabetical, so charts read left to right.
+	order := map[string]int{"EXPECTED": 0, "UNLOADED": 1, "STORED": 2, "COLLECTED": 3}
+	for status, count := range statusCounts {
+		analytics.ContainerProcessing = append(analytics.ContainerProcessing, &model.ContainerStatusCount{Status: status, Count: count})
+	}
+	sort.Slice(analytics.ContainerProcessing, func(i, j int) bool {
+		a, b := analytics.ContainerProcessing[i].Status, analytics.ContainerProcessing[j].Status
+		oa, okA := order[a]
+		ob, okB := order[b]
+		if okA != okB {
+			return okA
 		}
-	}
-	statuses := make([]string, 0, len(containerCounts))
-	for status := range containerCounts {
-		statuses = append(statuses, status)
-	}
-	sort.Strings(statuses)
-	for _, status := range statuses {
-		analytics.ContainerProcessing = append(analytics.ContainerProcessing, &model.ContainerStatusCount{
-			Status: status,
-			Count:  containerCounts[status],
-		})
-	}
+		if oa != ob {
+			return oa < ob
+		}
+		return a < b
+	})
 
-	terminalBerths := make(map[string][]*model.Berth)
-	for _, berth := range r.berths {
-		terminalBerths[berth.Terminal] = append(terminalBerths[berth.Terminal], berth)
-	}
-	terminals := make([]string, 0, len(terminalBerths))
-	for terminal := range terminalBerths {
-		terminals = append(terminals, terminal)
-	}
-	sort.Strings(terminals)
-	for _, terminal := range terminals {
-		berths := terminalBerths[terminal]
-		congestion := &model.TerminalCongestion{
-			Terminal:    terminal,
-			TotalBerths: int32(len(berths)),
+	byTerminal := map[string]*model.TerminalCongestion{}
+	for _, b := range berths {
+		t, ok := byTerminal[b.Terminal]
+		if !ok {
+			t = &model.TerminalCongestion{Terminal: b.Terminal}
+			byTerminal[b.Terminal] = t
+			analytics.TerminalCongestion = append(analytics.TerminalCongestion, t)
 		}
-		for _, berth := range berths {
-			if strings.EqualFold(berth.Status, "occupied") {
-				congestion.OccupiedBerths++
-			}
+		t.TotalBerths++
+		if strings.EqualFold(b.Status, "occupied") {
+			t.OccupiedBerths++
 		}
-		if congestion.TotalBerths > 0 {
-			congestion.OccupancyRate = float64(congestion.OccupiedBerths) / float64(congestion.TotalBerths) * 100
-		}
-		analytics.TerminalCongestion = append(analytics.TerminalCongestion, congestion)
 	}
-
+	for _, t := range analytics.TerminalCongestion {
+		t.OccupancyRate = float64(t.OccupiedBerths) / float64(t.TotalBerths) * 100
+	}
+	sort.Slice(analytics.TerminalCongestion, func(i, j int) bool {
+		return analytics.TerminalCongestion[i].Terminal < analytics.TerminalCongestion[j].Terminal
+	})
 	return analytics, nil
 }
 
 // Containers is the resolver for the containers field.
 func (r *vesselResolver) Containers(ctx context.Context, obj *model.Vessel) ([]*model.Container, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	containers := r.containers[obj.ID]
-	if containers == nil {
-		return []*model.Container{}, nil
+	s := r.data(ctx)
+	containers, err := s.Containers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
 	}
-	return append([]*model.Container(nil), containers...), nil
+	// Douane clears cargo per vessel declaration, so containers inherit the vessel's clearance.
+	customs := "PENDING"
+	if s.clearance(ctx, obj.ImoNumber) == "CLEARED" {
+		customs = "CLEARED"
+	}
+	result := make([]*model.Container, 0)
+	for _, c := range containers {
+		if c.VesselID != obj.ID {
+			continue
+		}
+		result = append(result, &model.Container{
+			ID:              c.ID,
+			ContainerNumber: c.ContainerNumber,
+			CargoType:       c.CargoType,
+			Status:          c.Status,
+			CustomsStatus:   customs,
+		})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].ContainerNumber < result[j].ContainerNumber })
+	return result, nil
 }
 
 // ContainerCount is the resolver for the containerCount field.
 func (r *vesselResolver) ContainerCount(ctx context.Context, obj *model.Vessel) (int32, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	return int32(len(r.containers[obj.ID])), nil
+	containers, err := r.data(ctx).Containers(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	var count int32
+	for _, c := range containers {
+		if c.VesselID == obj.ID {
+			count++
+		}
+	}
+	return count, nil
 }
 
 // CustomsClearance is the resolver for the customsClearance field.
 func (r *vesselResolver) CustomsClearance(ctx context.Context, obj *model.Vessel) (string, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-	cs := r.containers[obj.ID]
-	if len(cs) == 0 {
-		return "NONE", nil
-	}
-	cleared := 0
-	for _, c := range cs {
-		switch strings.ToUpper(c.CustomsStatus) {
-		case "CLEARED":
-			cleared++
-		case "PENDING":
-		default:
-			return "", fmt.Errorf("unsupported customs status %q for container %s", c.CustomsStatus, c.ID)
-		}
-	}
-	switch cleared {
-	case 0:
-		return "PENDING", nil
-	case len(cs):
-		return "CLEARED", nil
-	default:
-		return "PARTIAL", nil
-	}
+	return r.data(ctx).clearance(ctx, obj.ImoNumber), nil
 }
 
 // Trucks is the resolver for the trucks field.
 func (r *vesselResolver) Trucks(ctx context.Context, obj *model.Vessel) ([]*model.TruckAppointment, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+	s := r.data(ctx)
+	containers, err := s.Containers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	trucks, err := s.Trucks(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("Port-Management (REST) unavailable: %w", err)
+	}
+	owned := map[string]bool{}
+	for _, c := range containers {
+		if c.VesselID == obj.ID {
+			owned[c.ID] = true
+		}
+	}
 	result := make([]*model.TruckAppointment, 0)
-	for _, c := range r.containers[obj.ID] {
-		result = append(result, r.trucks[c.ID]...)
+	for _, t := range trucks {
+		if !owned[t.ContainerID] {
+			continue
+		}
+		result = append(result, &model.TruckAppointment{
+			ID:          t.ID,
+			ContainerID: t.ContainerID,
+			TruckPlate:  t.TruckPlate,
+			DriverName:  t.DriverName,
+			ScheduledAt: t.ScheduledAt.UTC().Format(time.RFC3339),
+			Status:      t.Status,
+		})
 	}
 	return result, nil
 }
 
 // Alerts is the resolver for the alerts field.
 func (r *vesselResolver) Alerts(ctx context.Context, obj *model.Vessel) ([]*model.OperationalAlert, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
 	result := make([]*model.OperationalAlert, 0)
-	for _, alert := range r.alerts[obj.ID] {
-		if strings.EqualFold(alert.Status, "ACTIVE") {
-			result = append(result, alert)
+	if r.sources.Alerts == nil {
+		return result, nil
+	}
+	vesselByAsset := r.data(ctx).assetVessels(ctx)
+	for _, alert := range r.sources.Alerts.RecentAlerts() {
+		if vesselByAsset[alert.AssetID] == obj.ID {
+			result = append(result, toModelAlert(alert, obj.ID))
 		}
 	}
 	return result, nil

@@ -38,7 +38,7 @@ type PortWorkflow interface {
 }
 
 type AnalyticsWorkflow interface {
-	SyncVessel(context.Context, DashboardVessel) error
+	VerifyVessel(context.Context, DashboardVessel) error
 	QueryVessel(context.Context, string) (DashboardVessel, error)
 }
 
@@ -269,7 +269,7 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 				ScheduledAt:     time.Now().UTC(),
 			})
 		}
-		current.Stage = "GraphQL dashboard update"
+		current.Stage = "GraphQL consolidation"
 		current.Events = append(current.Events, WorkflowEvent{
 			At: time.Now().UTC(), Stage: "Port resource allocation", Status: "COMPLETED",
 			Message: fmt.Sprintf("Berth %s at terminal %s allocated; %d container operations scheduled",
@@ -280,15 +280,15 @@ func (e *WorkflowEngine) HandleArrival(ctx context.Context, alert *monitoringv1.
 	}
 
 	dashboardVessel := makeDashboardVessel(vessel, berth, containers, profile, eta, alert)
-	if err := e.analytics.SyncVessel(ctx, dashboardVessel); err != nil {
-		return e.fail(workflow.ID, fmt.Errorf("GraphQL dashboard synchronization: %w", err))
+	if err := e.analytics.VerifyVessel(ctx, dashboardVessel); err != nil {
+		return e.fail(workflow.ID, fmt.Errorf("GraphQL consolidation check: %w", err))
 	}
 	if _, err := e.store.update(workflow.ID, func(current *Workflow) {
 		current.Status = "COMPLETED"
 		current.Stage = "Operation ready"
 		current.Events = append(current.Events, WorkflowEvent{
 			At: time.Now().UTC(), Stage: "GraphQL consolidation", Status: "COMPLETED",
-			Message: "Vessel, customs, berth, terminal, and cargo details are available in GraphQL",
+			Message: "GraphQL aggregates the vessel from REST, customs clearance from SOAP and the berth from this workflow",
 		})
 	}); err != nil {
 		return fmt.Errorf("persist completed workflow: %w", err)

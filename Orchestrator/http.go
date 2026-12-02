@@ -4,12 +4,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
 	"io"
 	"log"
 	"net/http"
-	"strconv"
 	"strings"
+	"time"
 
 	monitoringv1 "portMonitoring/gen/monitoring/v1"
 
@@ -51,17 +50,18 @@ func (e *WorkflowEngine) Handler() http.Handler {
 	mux.HandleFunc("POST /api/vessel-profiles", e.registerProfileHandler)
 	mux.HandleFunc("GET /api/graphql/vessels/{id}", e.graphVesselHandler)
 	mux.HandleFunc("GET /api/vessels/{assetId}/telemetry", e.telemetryHandler)
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		page := strings.NewReplacer(
-			"{{port_lat}}", strconv.FormatFloat(e.config.ArrivalZone.Latitude, 'f', 5, 64),
-			"{{port_lon}}", strconv.FormatFloat(e.config.ArrivalZone.Longitude, 'f', 5, 64),
-			"{{zone_radius_km}}", strconv.FormatFloat(e.config.ArrivalZone.RadiusKM, 'f', 1, 64),
-			"{{demo_asset_id}}", html.EscapeString(e.config.DefaultProfile.AssetID),
-		).Replace(dashboardHTML)
-		_, _ = io.WriteString(w, page)
-	})
+	mux.HandleFunc("GET /api/config", e.configHandler)
 	return mux
+}
+
+// configHandler exposes the port geometry the frontend needs to draw the arrival zone.
+func (e *WorkflowEngine) configHandler(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{
+		"portLatitude":   e.config.ArrivalZone.Latitude,
+		"portLongitude":  e.config.ArrivalZone.Longitude,
+		"zoneRadiusKm":   e.config.ArrivalZone.RadiusKM,
+		"defaultAssetId": e.config.DefaultProfile.AssetID,
+	})
 }
 
 func (e *WorkflowEngine) registerProfileHandler(w http.ResponseWriter, req *http.Request) {
@@ -138,12 +138,21 @@ func (e *WorkflowEngine) eventsHandler(w http.ResponseWriter, req *http.Request)
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	flusher.Flush()
 	subscriptionID, events := e.Subscribe()
 	defer e.Unsubscribe(subscriptionID)
+	heartbeat := time.NewTicker(20 * time.Second)
+	defer heartbeat.Stop()
 	for {
 		select {
 		case <-req.Context().Done():
 			return
+		case <-heartbeat.C:
+			// Comment lines keep idle proxies from closing the stream.
+			if _, err := io.WriteString(w, ": keepalive\n\n"); err != nil {
+				return
+			}
+			flusher.Flush()
 		case workflow := <-events:
 			payload, err := json.Marshal(workflow)
 			if err != nil {

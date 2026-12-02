@@ -19,7 +19,7 @@ The current routes are:
 | `/api/...` | REST service at `localhost:9001` | Preserves the request path |
 | `/graphql/...` | GraphQL service at `localhost:9002` | Removes the `/graphql` prefix |
 | `/soap/ws/...` | SOAP service at `localhost:9003` | Maps to `/ws/...` |
-| `/workflow/...` | Go orchestrator at `localhost:9005` | Removes the `/workflow` prefix; includes live dashboard and workflow APIs |
+| `/workflow/...` | Go orchestrator at `localhost:9005` | Removes the `/workflow` prefix; workflow APIs, SSE stream and gRPC telemetry bridge used by the Vue frontend |
 | gRPC methods | Monitoring service at `localhost:9004` | Proxies the monitoring service's three RPCs |
 | `GET /healthz` | Gateway | Returns `200 ok` |
 

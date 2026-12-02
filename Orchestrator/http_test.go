@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -66,7 +67,7 @@ func TestTelemetryEndpointReturnsNotFoundForUnknownAsset(t *testing.T) {
 	}
 }
 
-func TestDashboardEmbedsConfiguredPortAndVessel(t *testing.T) {
+func TestConfigEndpointReturnsPortGeometry(t *testing.T) {
 	profile := testVesselProfile()
 	engine := NewWorkflowEngine(
 		Config{
@@ -78,24 +79,40 @@ func TestDashboardEmbedsConfiguredPortAndVessel(t *testing.T) {
 		nil,
 		nil,
 	)
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	request := httptest.NewRequest(http.MethodGet, "/api/config", nil)
 	response := httptest.NewRecorder()
 
 	engine.Handler().ServeHTTP(response, request)
 
-	page := response.Body.String()
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d", response.Code)
+	}
+	body := response.Body.String()
 	for _, expected := range []string{
-		"aria-label=\"Schematic live vessel approach map\"",
-		"Number(\"60.12345\")",
-		"Number(\"4.56789\")",
-		"port arrival zone 7.0 km",
-		profile.AssetID,
+		`"portLatitude":60.12345`,
+		`"portLongitude":4.56789`,
+		`"zoneRadiusKm":7`,
+		`"defaultAssetId":"` + profile.AssetID + `"`,
 	} {
-		if !strings.Contains(page, expected) {
-			t.Errorf("dashboard is missing %q", expected)
+		if !strings.Contains(body, expected) {
+			t.Errorf("config response is missing %q: %s", expected, body)
 		}
 	}
-	if strings.Contains(page, "{{") {
-		t.Fatal("dashboard contains an unexpanded template placeholder")
+}
+
+func TestWorkflowEventsFlushHeadersBeforeFirstUpdate(t *testing.T) {
+	engine := NewWorkflowEngine(Config{}, nil, nil, nil, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	request := httptest.NewRequest(http.MethodGet, "/api/events", nil).WithContext(ctx)
+	response := httptest.NewRecorder()
+
+	engine.Handler().ServeHTTP(response, request)
+
+	if response.Code != http.StatusOK {
+		t.Fatalf("expected HTTP 200, got %d: %s", response.Code, response.Body.String())
+	}
+	if response.Header().Get("Content-Type") != "text/event-stream" {
+		t.Fatalf("expected event stream content type, got %q", response.Header().Get("Content-Type"))
 	}
 }

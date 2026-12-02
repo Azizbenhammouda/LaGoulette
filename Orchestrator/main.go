@@ -90,7 +90,7 @@ func main() {
 		monitoringClient,
 		NewSOAPClient(config.SOAPEndpoint),
 		NewRESTClient(config.RESTBaseURL),
-		NewGraphQLClient(config.GraphQLURL, config.GraphQLSyncURL),
+		NewGraphQLClient(config.GraphQLURL),
 		store,
 	)
 	if err := engine.RegisterProfile(config.DefaultProfile); err != nil {
@@ -115,6 +115,16 @@ func main() {
 	workers.Add(2)
 	go func() {
 		defer workers.Done()
+		for {
+			err := ensureKafkaTopics(ctx, config)
+			if err == nil {
+				break
+			}
+			log.Printf("prepare Kafka topics (retrying): %v", err)
+			if !waitForKafkaRetry(ctx, 2*time.Second) {
+				return
+			}
+		}
 		engine.ConsumeAlerts(ctx, alertReader, config.KafkaBrokers, config.KafkaTLSEnabled)
 	}()
 	go func() {

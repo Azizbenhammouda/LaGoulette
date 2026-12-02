@@ -4,103 +4,233 @@ package graph
 //
 // It serves as dependency injection for your app, add any dependencies you require
 // here.
+
 import (
-	"portAnalytics/graph/model"
+	"context"
+	"log"
+	"strings"
 	"sync"
+	"time"
+
+	"portAnalytics/graph/model"
 )
 
+// Resolver aggregates the other SmartPort services into one GraphQL API.
+// It stores nothing: each query reads the current state from the owning service.
 type Resolver struct {
-	mu         sync.RWMutex
-	vessels    []*model.Vessel
-	berths     []*model.Berth
-	containers map[string][]*model.Container        // key: vessel ID
-	trucks     map[string][]*model.TruckAppointment // key: container ID
-	alerts     map[string][]*model.OperationalAlert // key: vessel ID
+	sources Sources
 }
 
-func NewResolver() *Resolver {
-	berth1 := &model.Berth{
-		ID:       "133",
-		Name:     "berth1",
-		Terminal: "01",
-		Status:   "occupied",
-	}
-	berth2 := &model.Berth{
-		ID:       "134",
-		Name:     "berth2",
-		Terminal: "02",
-		Status:   "available",
-	}
+func NewResolver(sources Sources) *Resolver {
+	return &Resolver{sources: sources}
+}
 
-	eta1 := "2026-12-01T08:00:00Z"
-	vessel1 := &model.Vessel{
-		ID:        "123",
-		Name:      "italianVessel",
-		ImoNumber: "1234",
-		Status:    "ARRIVING",
-		Eta:       &eta1,
-		Berth:     berth1,
-	}
-	vessel2 := &model.Vessel{
-		ID:        "124",
-		Name:      "frenchVessel",
-		ImoNumber: "1244",
-		Status:    "DOCKED",
-		Berth:     berth2,
-	}
-	vessel3 := &model.Vessel{
-		ID:        "125",
-		Name:      "englishVessel",
-		ImoNumber: "1245",
-		Status:    "DEPARTED",
-	}
+/* ---------- per-request snapshot ---------- */
 
-	containers := map[string][]*model.Container{
-		"123": {
-			{ID: "c1", ContainerNumber: "MSCU1234567", CargoType: "DRY", Status: "UNLOADED", CustomsStatus: "PENDING"},
-			{ID: "c2", ContainerNumber: "MSCU7654321", CargoType: "REEFER", Status: "STORED", CustomsStatus: "CLEARED"},
-		},
-		"124": {
-			{ID: "c3", ContainerNumber: "CMAU1112223", CargoType: "DRY", Status: "EXPECTED", CustomsStatus: "PENDING"},
-		},
-		// "125" has no entry: a vessel with no containers
-	}
+type snapshotKey struct{}
 
-	trucks := map[string][]*model.TruckAppointment{
-		"c2": {
-			{
-				ID:          "t1",
-				ContainerID: "c2",
-				TruckPlate:  "123 TUN 4567",
-				DriverName:  "Ali Ben Salah",
-				ScheduledAt: "2026-12-02T09:00:00Z",
-				Status:      "SCHEDULED",
-			},
-		},
-	}
+// WithSnapshot gives one GraphQL operation its own cache, so a query that touches
+// many vessels still calls each upstream service once.
+func (r *Resolver) WithSnapshot(ctx context.Context) context.Context {
+	return context.WithValue(ctx, snapshotKey{}, &snapshot{resolver: r, customs: map[string]*lazy[CustomsRecord]{}})
+}
 
-	alerts := map[string][]*model.OperationalAlert{
-		"123": {
-			{
-				ID:        "a1",
-				VesselID:  stringPointer("123"),
-				Message:   "Customs clearance is still pending for one container",
-				Severity:  "WARNING",
-				Status:    "ACTIVE",
-				CreatedAt: "2026-12-01T08:30:00Z",
-			},
-		},
+func (r *Resolver) data(ctx context.Context) *snapshot {
+	if s, ok := ctx.Value(snapshotKey{}).(*snapshot); ok && s.resolver == r {
+		return s
 	}
+	return &snapshot{resolver: r, customs: map[string]*lazy[CustomsRecord]{}}
+}
 
-	return &Resolver{
-		vessels:    []*model.Vessel{vessel1, vessel2, vessel3},
-		berths:     []*model.Berth{berth1, berth2},
-		containers: containers,
-		trucks:     trucks,
-		alerts:     alerts,
+type lazy[T any] struct {
+	once  sync.Once
+	value T
+	err   error
+}
+
+func (l *lazy[T]) get(load func() (T, error)) (T, error) {
+	l.once.Do(func() { l.value, l.err = load() })
+	return l.value, l.err
+}
+
+type snapshot struct {
+	resolver   *Resolver
+	vessels    lazy[[]PortVessel]
+	berths     lazy[[]PortBerth]
+	containers lazy[[]PortContainer]
+	trucks     lazy[[]PortTruck]
+	workflows  lazy[[]WorkflowRecord]
+	customsMu  sync.Mutex
+	customs    map[string]*lazy[CustomsRecord]
+}
+
+func (s *snapshot) Vessels(ctx context.Context) ([]PortVessel, error) {
+	return s.vessels.get(func() ([]PortVessel, error) { return s.resolver.sources.Port.Vessels(ctx) })
+}
+
+func (s *snapshot) Berths(ctx context.Context) ([]PortBerth, error) {
+	return s.berths.get(func() ([]PortBerth, error) { return s.resolver.sources.Port.Berths(ctx) })
+}
+
+func (s *snapshot) Containers(ctx context.Context) ([]PortContainer, error) {
+	return s.containers.get(func() ([]PortContainer, error) { return s.resolver.sources.Port.Containers(ctx) })
+}
+
+func (s *snapshot) Trucks(ctx context.Context) ([]PortTruck, error) {
+	return s.trucks.get(func() ([]PortTruck, error) { return s.resolver.sources.Port.Trucks(ctx) })
+}
+
+// Workflows degrades to an empty list: without the orchestrator, vessels are still
+// listed, only their berth link and ETA are unknown.
+func (s *snapshot) Workflows(ctx context.Context) []WorkflowRecord {
+	records, err := s.workflows.get(func() ([]WorkflowRecord, error) {
+		if s.resolver.sources.Workflows == nil {
+			return nil, nil
+		}
+		return s.resolver.sources.Workflows.Workflows(ctx)
+	})
+	if err != nil {
+		log.Printf("orchestrator workflows unavailable: %v", err)
+		return nil
+	}
+	return records
+}
+
+func (s *snapshot) Customs(ctx context.Context, imo string) (CustomsRecord, error) {
+	s.customsMu.Lock()
+	entry, ok := s.customs[imo]
+	if !ok {
+		entry = &lazy[CustomsRecord]{}
+		s.customs[imo] = entry
+	}
+	s.customsMu.Unlock()
+	return entry.get(func() (CustomsRecord, error) {
+		if s.resolver.sources.Customs == nil {
+			return CustomsRecord{}, nil
+		}
+		return s.resolver.sources.Customs.VesselCustoms(ctx, imo)
+	})
+}
+
+/* ---------- derived views ---------- */
+
+// latestWorkflow returns the most recent workflow for a vessel (by REST id or IMO).
+func latestWorkflow(workflows []WorkflowRecord, vessel PortVessel) *WorkflowRecord {
+	var latest *WorkflowRecord
+	for i := range workflows {
+		w := &workflows[i]
+		if w.VesselID != vessel.ID && (w.IMO == "" || w.IMO != vessel.IMO) {
+			continue
+		}
+		if latest == nil || w.UpdatedAt.After(latest.UpdatedAt) {
+			latest = w
+		}
+	}
+	return latest
+}
+
+// vesselStatus maps Port-Management's in-port flag and timestamps to the analytics lifecycle.
+func vesselStatus(v PortVessel) string {
+	switch {
+	case !v.InPort && v.Departure != nil:
+		return "DEPARTED"
+	case v.InPort && v.Arrival != nil:
+		return "DOCKED"
+	case v.InPort:
+		return "ARRIVING"
+	default:
+		return "REGISTERED"
 	}
 }
 
-func stringPointer(value string) *string {
+func formatTime(t *time.Time) *string {
+	if t == nil || t.IsZero() {
+		return nil
+	}
+	value := t.UTC().Format(time.RFC3339)
 	return &value
+}
+
+func optional(value string) *string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	return &value
+}
+
+func (s *snapshot) buildVessel(ctx context.Context, v PortVessel) *model.Vessel {
+	status := vesselStatus(v)
+	vessel := &model.Vessel{
+		ID:         v.ID,
+		Name:       v.Name,
+		ImoNumber:  v.IMO,
+		Flag:       optional(v.Flag),
+		VesselType: optional(v.VesselType),
+		Status:     status,
+		Eta:        formatTime(v.Arrival),
+		Departure:  formatTime(v.Departure),
+	}
+	workflow := latestWorkflow(s.Workflows(ctx), v)
+	if workflow == nil {
+		return vessel
+	}
+	// The latest arrival workflow's estimate is more current than the vessel's
+	// first registration time.
+	if !workflow.ETA.IsZero() {
+		vessel.Eta = formatTime(&workflow.ETA)
+	}
+	// A departed vessel no longer holds the berth its workflow allocated.
+	if workflow.BerthName != "" && status != "DEPARTED" {
+		vessel.Berth = &model.Berth{ID: workflow.BerthName, Name: workflow.BerthName, Terminal: workflow.Terminal, Status: "unknown"}
+		if berths, err := s.Berths(ctx); err == nil {
+			for _, b := range berths {
+				if b.Name == workflow.BerthName {
+					vessel.Berth = &model.Berth{ID: b.ID, Name: b.Name, Terminal: b.Terminal, Status: b.Status}
+					break
+				}
+			}
+		}
+	}
+	return vessel
+}
+
+// clearance summarises Douane's view of a vessel. Customs being unreachable must not
+// break the whole query, so that case is reported as UNAVAILABLE.
+func (s *snapshot) clearance(ctx context.Context, imo string) string {
+	record, err := s.Customs(ctx, imo)
+	switch {
+	case err != nil:
+		log.Printf("customs lookup for IMO %s failed: %v", imo, err)
+		return "UNAVAILABLE"
+	case !record.Found || !record.HasDeclaration:
+		return "NONE"
+	case strings.EqualFold(record.ClearanceStatus, "CLEARED"):
+		return "CLEARED"
+	case strings.EqualFold(record.CustomsStatus, "VERIFIED"):
+		return "VERIFIED"
+	default:
+		return "PENDING"
+	}
+}
+
+// assetVessels maps AIS asset IDs to Port-Management vessel IDs using workflow records.
+func (s *snapshot) assetVessels(ctx context.Context) map[string]string {
+	result := map[string]string{}
+	for _, w := range s.Workflows(ctx) {
+		if w.AssetID != "" && w.VesselID != "" {
+			result[w.AssetID] = w.VesselID
+		}
+	}
+	return result
+}
+
+func toModelAlert(a MonitoringAlert, vesselID string) *model.OperationalAlert {
+	return &model.OperationalAlert{
+		ID:        a.ID,
+		VesselID:  optional(vesselID),
+		Message:   a.Message,
+		Severity:  a.Severity,
+		Status:    "ACTIVE",
+		CreatedAt: a.DetectedAt.UTC().Format(time.RFC3339),
+	}
 }

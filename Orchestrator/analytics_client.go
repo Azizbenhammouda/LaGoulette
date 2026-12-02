@@ -62,29 +62,39 @@ type DashboardAlert struct {
 
 type GraphQLClient struct {
 	queryURL string
-	syncURL  string
 	client   *http.Client
 }
 
-func NewGraphQLClient(queryURL, syncURL string) *GraphQLClient {
+func NewGraphQLClient(queryURL string) *GraphQLClient {
 	return &GraphQLClient{
 		queryURL: queryURL,
-		syncURL:  syncURL,
 		client:   &http.Client{Timeout: 15 * time.Second},
 	}
 }
 
-func (c *GraphQLClient) SyncVessel(ctx context.Context, vessel DashboardVessel) error {
-	if err := c.postJSON(ctx, c.syncURL, vessel, nil); err != nil {
-		return fmt.Errorf("publish vessel to GraphQL service: %w", err)
-	}
-	result, err := c.QueryVessel(ctx, vessel.ID)
+// VerifyVessel reads the consolidated profile back from the GraphQL service, which
+// aggregates REST, SOAP and this orchestrator's workflow records on demand, and
+// checks that every service reflects the completed arrival.
+func (c *GraphQLClient) VerifyVessel(ctx context.Context, expected DashboardVessel) error {
+	result, err := c.QueryVessel(ctx, expected.ID)
 	if err != nil {
-		return fmt.Errorf("verify vessel through GraphQL: %w", err)
+		return fmt.Errorf("query consolidated vessel: %w", err)
 	}
-	if result.ID != vessel.ID || result.ImoNumber != vessel.ImoNumber ||
-		result.Berth == nil || result.ContainerCount != len(vessel.Containers) {
-		return fmt.Errorf("GraphQL returned an incomplete consolidated vessel profile")
+	var problems []string
+	if result.ImoNumber != expected.ImoNumber {
+		problems = append(problems, fmt.Sprintf("IMO %q, expected %q", result.ImoNumber, expected.ImoNumber))
+	}
+	if result.Berth == nil || expected.Berth == nil || result.Berth.Name != expected.Berth.Name {
+		problems = append(problems, "berth allocation missing")
+	}
+	if result.ContainerCount < len(expected.Containers) {
+		problems = append(problems, fmt.Sprintf("%d containers, expected at least %d", result.ContainerCount, len(expected.Containers)))
+	}
+	if result.CustomsClearance != expected.CustomsClearance {
+		problems = append(problems, fmt.Sprintf("customs %q, expected %q", result.CustomsClearance, expected.CustomsClearance))
+	}
+	if len(problems) > 0 {
+		return fmt.Errorf("GraphQL profile is inconsistent: %s", strings.Join(problems, "; "))
 	}
 	return nil
 }

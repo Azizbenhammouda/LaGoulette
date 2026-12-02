@@ -194,7 +194,7 @@ type fakeAnalytics struct {
 	synced *DashboardVessel
 }
 
-func (f *fakeAnalytics) SyncVessel(_ context.Context, vessel DashboardVessel) error {
+func (f *fakeAnalytics) VerifyVessel(_ context.Context, vessel DashboardVessel) error {
 	f.synced = &vessel
 	return nil
 }

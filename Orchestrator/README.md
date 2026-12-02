@@ -1,6 +1,6 @@
 # Vessel Arrival & Cargo Clearance Workflow
 
-The Go orchestrator consumes monitoring alerts from Kafka. When a vessel crosses into the configured arrival zone, it reads the latest telemetry synchronously over gRPC, runs customs verification, allocates a berth and terminal, schedules container records through REST, and publishes the consolidated vessel profile to GraphQL. Workflow snapshots and vessel profiles are durable in PostgreSQL, lifecycle events are written through a PostgreSQL outbox to Kafka, and Redis provides workflow/profile caching and expiring alert deduplication. The dashboard displays live AIS position updates and workflow progress.
+The Go orchestrator consumes monitoring alerts from Kafka. When a vessel crosses into the configured arrival zone, it reads the latest telemetry synchronously over gRPC, runs customs verification, allocates a berth and terminal, schedules container records through REST, and verifies the consolidated vessel profile through GraphQL. Workflow snapshots and vessel profiles are durable in PostgreSQL, lifecycle events are written through a PostgreSQL outbox to Kafka, and Redis provides workflow/profile caching and expiring alert deduplication. The Vue 3 frontend in `../frontend` displays live AIS position updates and workflow progress through the API gateway.
 
 ## Run the live demo
 
@@ -10,7 +10,7 @@ From the repository root, start the services and the vessel simulator:
 docker compose --profile demo up --build
 ```
 
-Open the dashboard through the API gateway at `http://localhost:8080/workflow/`. The orchestrator is also available directly at `http://localhost:9005/`. The simulator approaches the default port coordinates (latitude `51.95`, longitude `3.2`) and the workflow starts when it enters the five-kilometre arrival zone.
+Open the frontend at `http://localhost:3000` (Arrival workflows page). The orchestrator API is reachable through the gateway at `http://localhost:8080/workflow/api/...` and directly at `http://localhost:9005/api/...`. To replay the arrival, run `docker compose restart monitoring-simulator`. The simulator approaches the default port coordinates (latitude `51.95`, longitude `3.2`) and the workflow starts when it enters the five-kilometre arrival zone.
 
 For a manual local run, start PostgreSQL, Kafka, Redis, and the backend services, set `POSTGRES_CONFIG` to the local PostgreSQL DSN, then run `go run .` from this folder. Start `go run ./cmd/server` and `go run ./cmd/simulator` from `Port-Monitoring` in separate terminals.
 
@@ -20,8 +20,8 @@ For a manual local run, start PostgreSQL, Kafka, Redis, and the backend services
 2. The orchestrator reads the latest telemetry synchronously over gRPC and estimates arrival time from the position and speed.
 3. SOAP registers the vessel, submits its cargo declaration, verifies supporting documents, and validates clearance.
 4. REST registers the vessel if needed, reserves an available berth, and creates expected container records.
-5. The orchestrator synchronizes the vessel snapshot through the GraphQL service's internal endpoint and reads it back through GraphQL to verify the consolidated profile.
-6. Every durable workflow snapshot also creates a PostgreSQL outbox record, which is published to Kafka topic `workflow.events`. Events contain `eventId`, `alertId`, `type` (`workflow.started`, `workflow.updated`, `workflow.completed`, or `workflow.failed`), timestamp, and workflow snapshot; consumers should deduplicate by `eventId` because outbox delivery is at least once. The dashboard updates from Server-Sent Events, polls the latest AIS position, and displays the vessel, ETA, customs status, berth, terminal, containers, and workflow timeline.
+5. The orchestrator queries the GraphQL service, which aggregates the vessel on demand from REST (vessel, containers), SOAP (customs clearance) and this orchestrator's workflow record (berth), and verifies that berth, clearance and containers are all consistent.
+6. Every durable workflow snapshot also creates a PostgreSQL outbox record, which is published to Kafka topic `workflow.events`. Events contain `eventId`, `alertId`, `type` (`workflow.started`, `workflow.updated`, `workflow.completed`, or `workflow.failed`), timestamp, and workflow snapshot; consumers should deduplicate by `eventId` because outbox delivery is at least once. The frontend updates from Server-Sent Events, polls the latest AIS position, and displays the vessel, ETA, customs status, berth, terminal, containers, and workflow timeline.
 
 The demo profile defaults to AIS asset `MSC-042`, IMO `1234567`, and three general-cargo containers. Register another vessel profile before its AIS asset reaches the arrival zone:
 
@@ -40,7 +40,6 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/workflow/api/vessel-pr
 | `REST_BASE_URL` | `http://localhost:9001` | Port Management REST service |
 | `SOAP_ENDPOINT` | `http://localhost:9003/ws` | Douane SOAP endpoint |
 | `GRAPHQL_URL` | `http://localhost:9002/query` | GraphQL query endpoint |
-| `GRAPHQL_SYNC_URL` | `http://localhost:9002/internal/workflows/vessel` | Private workflow-to-GraphQL update endpoint |
 | `POSTGRES_CONFIG` | Required | PostgreSQL DSN for durable workflow snapshots, vessel profiles, and Kafka outbox |
 | `REDIS_ADDR` | `localhost:6379` | Workflow/profile cache and alert deduplication |
 | `REDIS_PASSWORD` | empty | Redis password; set for authenticated deployments |
@@ -56,6 +55,6 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/workflow/api/vessel-pr
 | `ARRIVAL_ZONE_RADIUS_KM` | `5` | Geofence radius |
 | `DEMO_MODE` | `false` | If enabled, creates the configured default berth when no berth is available |
 
-`GET /api/workflows` returns workflow snapshots, `GET /api/events` streams updates, and `GET /api/graphql/vessels/{id}` reads the consolidated profile back from GraphQL. The dashboard is at `/`.
+`GET /api/workflows` returns workflow snapshots, `GET /api/events` streams updates, and `GET /api/graphql/vessels/{id}` reads the consolidated profile back from GraphQL. `GET /api/config` returns the port coordinates and arrival-zone radius for the frontend map. The orchestrator creates its Kafka topics at startup (`KAFKA_TOPIC_PARTITIONS`, default 3; `KAFKA_REPLICATION_FACTOR`, default 1) so the consumer group always gets partitions assigned.
 
-PostgreSQL is the source of truth for orchestrator workflow snapshots and registered vessel profiles. Redis is a rebuildable cache; its alert deduplication keys expire after `ALERT_DEDUP_TTL`. The monitoring service's latest telemetry and GraphQL analytics snapshots remain in memory. The demo profile and automatic berth creation are not intended as production identity or resource-management policies.
+PostgreSQL is the source of truth for orchestrator workflow snapshots and registered vessel profiles. Redis is a rebuildable cache; its alert deduplication keys expire after `ALERT_DEDUP_TTL`. The monitoring service's latest telemetry remains in memory; the GraphQL service stores nothing and reads every field from its owning service. The demo profile and automatic berth creation are not intended as production identity or resource-management policies.

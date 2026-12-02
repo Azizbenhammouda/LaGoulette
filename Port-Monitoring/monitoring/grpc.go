@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
 	"strings"
 
 	monitoringv1 "portMonitoring/gen/monitoring/v1"
@@ -29,6 +30,7 @@ func (s *Service) StreamTelemetry(stream monitoringv1.PortMonitoring_StreamTelem
 		}
 		alert, err := s.ProcessTelemetry(telemetry)
 		if err != nil {
+			log.Printf("reject telemetry stream (asset %q): %v", telemetry.GetAssetId(), err)
 			if isAlertPublishError(err) {
 				return status.Errorf(codes.Unavailable, "alert event could not be published: %v", err)
 			}

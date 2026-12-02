@@ -177,6 +177,21 @@ resource "aws_vpc_security_group_ingress_rule" "orchestrator_to_backends" {
   ip_protocol                  = "tcp"
 }
 
+# Port-Analytics (GraphQL) aggregates the other services on demand.
+resource "aws_vpc_security_group_ingress_rule" "analytics_to_backends" {
+  for_each = {
+    for name, service in local.backend_services : name => service
+    if name != "port-analytics"
+  }
+
+  security_group_id            = aws_security_group.backend[each.key].id
+  referenced_security_group_id = aws_security_group.backend["port-analytics"].id
+  description                  = "Port-Analytics access to ${each.key}"
+  from_port                    = each.value.port
+  to_port                      = each.value.port
+  ip_protocol                  = "tcp"
+}
+
 resource "aws_security_group" "database" {
   name        = "${var.project_name}-${var.environment}-postgres"
   description = "PostgreSQL access from the REST, customs, and orchestration services."

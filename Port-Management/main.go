@@ -3,6 +3,7 @@ package main
 import (
 	"PortManagement/berth"
 	portcontainer "PortManagement/container"
+	"PortManagement/truck"
 	"PortManagement/vessel"
 	"fmt"
 	"log"
@@ -34,6 +35,9 @@ func main() {
 	if err := db.AutoMigrate(&portcontainer.Container{}); err != nil {
 		log.Fatal("failed to migrate:", err)
 	}
+	if err := db.AutoMigrate(&truck.TruckAppointment{}); err != nil {
+		log.Fatal("failed to migrate:", err)
+	}
 	vesselRepo := vessel.NewVesselRepository(db)
 	vesselService := vessel.NewVesselService(vesselRepo)
 	vesselHandler := vessel.NewVesselHandler(vesselService)
@@ -43,6 +47,9 @@ func main() {
 	containerRepo := portcontainer.NewContainerRepository(db)
 	containerService := portcontainer.NewContainerService(containerRepo)
 	containerHandler := portcontainer.NewContainerHandler(containerService)
+	truckRepo := truck.NewAppointmentRepository(db)
+	truckService := truck.NewAppointmentService(truckRepo, containerService)
+	truckHandler := truck.NewAppointmentHandler(truckService)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/vessels", vesselHandler.Register)
 	mux.HandleFunc("GET /api/vessels", vesselHandler.List)
@@ -65,6 +72,13 @@ func main() {
 	mux.HandleFunc("PATCH /api/containers/{id}", containerHandler.UpdateContainer)
 	mux.HandleFunc("PATCH /api/containers/{id}/status", containerHandler.ChangeStatus)
 	mux.HandleFunc("DELETE /api/containers/{id}", containerHandler.Delete)
+	mux.HandleFunc("POST /api/truck-appointments", truckHandler.RegisterAppointment)
+	mux.HandleFunc("GET /api/truck-appointments", truckHandler.SearchAppointments)
+	mux.HandleFunc("GET /api/truck-appointments/{id}", truckHandler.GetAppointment)
+	mux.HandleFunc("PATCH /api/truck-appointments/{id}", truckHandler.UpdateAppointment)
+	mux.HandleFunc("PATCH /api/truck-appointments/{id}/status", truckHandler.ChangeStatus)
+	mux.HandleFunc("DELETE /api/truck-appointments/{id}", truckHandler.Delete)
+	mux.HandleFunc("GET /api/containers/{id}/truck-appointments", truckHandler.ListByContainer)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = fmt.Fprintln(w, "ok")
