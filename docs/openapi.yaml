@@ -1,0 +1,653 @@
+openapi: 3.0.3
+info:
+  title: SmartPort - Port Management REST API
+  version: 1.0.0
+  description: |
+    CRUD resources of the Port-Management service: vessels, berths, berth
+    reservations, containers and truck appointments.
+
+    Error responses are plain text (`text/plain`) containing the error message,
+    or an empty body.
+
+    GET responses for `/api/vessels`, `/api/berths` and `/api/containers` are
+    cached in Redis; any successful write invalidates the cache.
+servers:
+  - url: http://localhost:8080
+    description: Through the API gateway
+  - url: http://localhost:9001
+    description: Port-Management service directly
+
+tags:
+  - name: Vessels
+  - name: Berths
+  - name: Berth reservations
+  - name: Containers
+  - name: Truck appointments
+  - name: Health
+
+paths:
+  /healthz:
+    get:
+      tags: [Health]
+      summary: Health check
+      responses:
+        "200":
+          description: Service is up
+          content:
+            text/plain:
+              schema: { type: string, example: "ok" }
+
+  # ---------------------------------------------------------------- Vessels
+  /api/vessels:
+    get:
+      tags: [Vessels]
+      summary: List all vessels
+      responses:
+        "200":
+          description: All vessels
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Vessel" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Vessels]
+      summary: Register a vessel
+      description: The vessel is created in port (`status = true`) with `arrival` set to now.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterVesselInput" }
+      responses:
+        "201":
+          description: Vessel registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Vessel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: A vessel with this IMO already exists }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/vessels/in-port:
+    get:
+      tags: [Vessels]
+      summary: List vessels currently in port
+      responses:
+        "200":
+          description: Vessels whose status is true
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Vessel" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/vessels/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Vessels]
+      summary: Get a vessel
+      responses:
+        "200":
+          description: The vessel
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Vessel" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Vessels]
+      summary: Update a vessel
+      description: |
+        Partial update; at least one field is required. Rules:
+        `arrival` and `departure` cannot be sent together; `arrival` cannot be
+        combined with `status = false`, nor `departure` with `status = true`;
+        a new arrival cannot be before the last departure, and a departure
+        cannot be before the arrival.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateVesselInput" }
+      responses:
+        "204": { description: Vessel updated }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Another vessel already uses this IMO }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Vessels]
+      summary: Delete a vessel
+      responses:
+        "204": { description: Vessel deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ---------------------------------------------------------------- Berths
+  /api/berths:
+    get:
+      tags: [Berths]
+      summary: List all berths
+      responses:
+        "200":
+          description: All berths
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Berth" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Berths]
+      summary: Create a berth
+      description: New berths start with status `available`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateBerthInput" }
+      responses:
+        "201":
+          description: Berth created
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Berth" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: A berth with this name already exists }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/berths/available:
+    get:
+      tags: [Berths]
+      summary: List available berths
+      responses:
+        "200":
+          description: Berths whose status is `available`
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Berth" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/berths/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Berths]
+      summary: Get a berth
+      responses:
+        "200":
+          description: The berth
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Berth" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Berths]
+      summary: Update a berth's name or terminal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateBerthInput" }
+      responses:
+        "204": { description: Berth updated }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Name already used, or berth not available }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Berths]
+      summary: Delete a berth
+      description: An occupied berth cannot be deleted.
+      responses:
+        "204": { description: Berth deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Berth is occupied }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ---------------------------------------------------------------- Berth reservations
+  /api/berth-reservations:
+    post:
+      tags: [Berth reservations]
+      summary: Reserve a berth by name
+      description: |
+        Marks an `available` berth as `occupied`. The body is either a JSON
+        string (`"B-01"`) or an object (`{"name": "B-01"}`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: string
+                  example: B-01
+                - $ref: "#/components/schemas/ReserveBerthInput"
+      responses:
+        "201":
+          description: Berth reserved
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Berth" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Berth is not available }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/berth-reservations/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Berth reservations]
+      summary: Get a reservation (an occupied berth)
+      responses:
+        "200":
+          description: The reserved berth
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Berth" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Berth is not reserved }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Berth reservations]
+      summary: Release a reserved berth
+      description: Sets the berth back to `available`.
+      responses:
+        "200":
+          description: Berth released
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Berth" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Berth is not reserved }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ---------------------------------------------------------------- Containers
+  /api/containers:
+    get:
+      tags: [Containers]
+      summary: Search containers
+      description: All filters are optional and combined with AND.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/ContainerStatus" }
+        - name: cargo_type
+          in: query
+          schema: { $ref: "#/components/schemas/CargoType" }
+        - name: vessel_id
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Matching containers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Container" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Containers]
+      summary: Register a container
+      description: New containers start with status `EXPECTED`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterContainerInput" }
+      responses:
+        "201":
+          description: Container registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Container" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: Container number already exists }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/containers/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Containers]
+      summary: Get a container
+      responses:
+        "200":
+          description: The container
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Container" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Containers]
+      summary: Update a container's vessel or cargo type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateContainerInput" }
+      responses:
+        "200": { description: Container updated (empty body) }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Containers]
+      summary: Delete a container
+      description: Only containers in status `EXPECTED` can be deleted.
+      responses:
+        "204": { description: Container deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Container is no longer EXPECTED }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/containers/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [Containers]
+      summary: Move a container to its next status
+      description: |
+        Allowed transitions only: `EXPECTED` → `UNLOADED` → `STORED` → `COLLECTED`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/ContainerStatus" }
+      responses:
+        "200": { description: Status changed (empty body) }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Transition not allowed }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/containers/{id}/truck-appointments:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Containers, Truck appointments]
+      summary: List the truck appointments of a container
+      responses:
+        "200":
+          description: Appointments for this container
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TruckAppointment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  # ---------------------------------------------------------------- Truck appointments
+  /api/truck-appointments:
+    get:
+      tags: [Truck appointments]
+      summary: Search truck appointments
+      description: All filters are optional and combined with AND.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/AppointmentStatus" }
+        - name: container_id
+          in: query
+          schema: { type: string, format: uuid }
+        - name: date
+          in: query
+          description: Day of the appointment (YYYY-MM-DD)
+          schema: { type: string, format: date, example: "2026-11-25" }
+      responses:
+        "200":
+          description: Matching appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/TruckAppointment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    post:
+      tags: [Truck appointments]
+      summary: Book a truck pickup for a container
+      description: |
+        The time is rounded down to the hour; each one-hour slot accepts at most
+        10 trucks. The container must be `STORED` and have no other active
+        appointment. `scheduled_at` must be in the future.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RegisterAppointmentInput" }
+      responses:
+        "201":
+          description: Appointment booked (status `SCHEDULED`)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TruckAppointment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { description: Container not STORED, already has an active appointment, or slot is full }
+        "422": { description: Container does not exist }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/truck-appointments/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Truck appointments]
+      summary: Get an appointment
+      responses:
+        "200":
+          description: The appointment
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TruckAppointment" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+    patch:
+      tags: [Truck appointments]
+      summary: Update an appointment
+      description: Only `SCHEDULED` appointments can be edited.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UpdateAppointmentInput" }
+      responses:
+        "200": { description: Appointment updated (empty body) }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Appointment not editable, or new slot is full }
+        "500": { $ref: "#/components/responses/InternalError" }
+    delete:
+      tags: [Truck appointments]
+      summary: Delete an appointment
+      description: Only `SCHEDULED` or `CANCELLED` appointments can be deleted.
+      responses:
+        "204": { description: Appointment deleted }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Appointment cannot be deleted in its current status }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+  /api/truck-appointments/{id}/status:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    patch:
+      tags: [Truck appointments]
+      summary: Change an appointment's status
+      description: |
+        Allowed transitions: `SCHEDULED` → `ARRIVED` or `CANCELLED`;
+        `ARRIVED` → `COMPLETED` or `CANCELLED`. Completing an appointment also
+        moves its container to `COLLECTED`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/AppointmentStatus" }
+      responses:
+        "200": { description: Status changed (empty body) }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Transition not allowed, or container not STORED }
+        "422": { description: The appointment's container no longer exists }
+        "500": { $ref: "#/components/responses/InternalError" }
+
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  responses:
+    BadRequest:
+      description: Invalid ID, malformed body, or invalid input
+      content:
+        text/plain:
+          schema: { type: string }
+    NotFound:
+      description: Resource not found
+      content:
+        text/plain:
+          schema: { type: string }
+    InternalError:
+      description: Unexpected server error
+      content:
+        text/plain:
+          schema: { type: string }
+
+  schemas:
+    Vessel:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: MSC Aurora }
+        imo: { type: string, description: IMO number (unique), example: "1234567" }
+        status: { type: boolean, description: true while the vessel is in port }
+        flag: { type: string, example: Panama }
+        vessel_type: { type: string, example: Container Ship }
+        arrival: { type: string, format: date-time, nullable: true }
+        departure: { type: string, format: date-time, nullable: true }
+    RegisterVesselInput:
+      type: object
+      required: [imo, name]
+      properties:
+        imo: { type: string, example: "1234567" }
+        name: { type: string, example: MSC Aurora }
+        flag: { type: string, example: Panama }
+        vessel_type: { type: string, example: Container Ship }
+    UpdateVesselInput:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string }
+        status: { type: boolean }
+        flag: { type: string }
+        vessel_type: { type: string }
+        arrival: { type: string, format: date-time }
+        departure: { type: string, format: date-time }
+
+    Berth:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string, example: B-01 }
+        terminal: { type: string, example: T1 }
+        status: { type: string, enum: [available, occupied] }
+    CreateBerthInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: B-01 }
+        terminal: { type: string, example: T1 }
+    UpdateBerthInput:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string }
+        terminal: { type: string }
+    ReserveBerthInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, example: B-01 }
+
+    ContainerStatus:
+      type: string
+      enum: [EXPECTED, UNLOADED, STORED, COLLECTED]
+    CargoType:
+      type: string
+      enum: [GENERAL, REEFER, HAZARDOUS, BULK]
+    Container:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        container_number: { type: string, example: SPT123456701 }
+        vessel_id: { type: string, format: uuid }
+        cargo_type: { $ref: "#/components/schemas/CargoType" }
+        status: { $ref: "#/components/schemas/ContainerStatus" }
+    RegisterContainerInput:
+      type: object
+      required: [container_number, vessel_id, cargo_type]
+      properties:
+        container_number: { type: string, example: SPT123456701 }
+        vessel_id: { type: string, format: uuid }
+        cargo_type: { $ref: "#/components/schemas/CargoType" }
+    UpdateContainerInput:
+      type: object
+      properties:
+        vessel_id: { type: string, format: uuid }
+        cargo_type: { $ref: "#/components/schemas/CargoType" }
+
+    AppointmentStatus:
+      type: string
+      enum: [SCHEDULED, ARRIVED, COMPLETED, CANCELLED]
+    TruckAppointment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        container_id: { type: string, format: uuid }
+        truck_plate: { type: string, example: 123 TU 4567 }
+        driver_name: { type: string, example: Ali Ben Salah }
+        scheduled_at: { type: string, format: date-time, description: Start of the one-hour slot }
+        status: { $ref: "#/components/schemas/AppointmentStatus" }
+    RegisterAppointmentInput:
+      type: object
+      required: [container_id, truck_plate, scheduled_at]
+      properties:
+        container_id: { type: string, format: uuid }
+        truck_plate: { type: string, example: 123 TU 4567 }
+        driver_name: { type: string, example: Ali Ben Salah }
+        scheduled_at: { type: string, format: date-time, description: Must be in the future }
+    UpdateAppointmentInput:
+      type: object
+      properties:
+        truck_plate: { type: string }
+        driver_name: { type: string }
+        scheduled_at: { type: string, format: date-time }

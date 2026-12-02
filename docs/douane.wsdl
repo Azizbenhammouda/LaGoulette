@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:sch="https://smartport.example.com/douane" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:tns="https://smartport.example.com/douane" targetNamespace="https://smartport.example.com/douane">
+  <wsdl:types>
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" targetNamespace="https://smartport.example.com/douane">
+
+    <xs:complexType name="VesselRecord">
+        <xs:sequence>
+            <xs:element name="imo" type="xs:string"/>
+            <xs:element name="name" type="xs:string"/>
+            <xs:element name="flag" type="xs:string"/>
+            <xs:element name="vesselType" type="xs:string"/>
+            <xs:element name="registeredAt" type="xs:dateTime"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:complexType name="DeclarationRecord">
+        <xs:sequence>
+            <xs:element name="declarationNumber" type="xs:string"/>
+            <xs:element name="vesselIMO" type="xs:string"/>
+            <xs:element name="cargoDescription" type="xs:string"/>
+            <xs:element name="documentReference" type="xs:string"/>
+            <xs:element name="customsStatus" type="xs:string"/>
+            <xs:element name="clearanceStatus" type="xs:string"/>
+            <xs:element name="submittedAt" type="xs:dateTime"/>
+            <xs:element minOccurs="0" name="verifiedAt" type="xs:dateTime"/>
+            <xs:element minOccurs="0" name="clearedAt" type="xs:dateTime"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="RegisterVesselRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="imo" type="xs:string"/>
+                <xs:element name="name" type="xs:string"/>
+                <xs:element name="flag" type="xs:string"/>
+                <xs:element name="vesselType" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="RegisterVesselResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="registered" type="xs:boolean"/>
+                <xs:element minOccurs="0" name="code" type="xs:string"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element minOccurs="0" name="vessel" type="tns:VesselRecord"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="SubmitCustomsDeclarationRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationNumber" type="xs:string"/>
+                <xs:element name="vesselIMO" type="xs:string"/>
+                <xs:element name="cargoDescription" type="xs:string"/>
+                <xs:element name="documentReference" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="SubmitCustomsDeclarationResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="accepted" type="xs:boolean"/>
+                <xs:element minOccurs="0" name="code" type="xs:string"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element minOccurs="0" name="declaration" type="tns:DeclarationRecord"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="VerifyCustomsDeclarationRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationNumber" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="VerifyCustomsDeclarationResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="verified" type="xs:boolean"/>
+                <xs:element minOccurs="0" name="code" type="xs:string"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element minOccurs="0" name="declaration" type="tns:DeclarationRecord"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="ValidateCargoClearanceRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="declarationNumber" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="ValidateCargoClearanceResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="cleared" type="xs:boolean"/>
+                <xs:element minOccurs="0" name="code" type="xs:string"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element minOccurs="0" name="declaration" type="tns:DeclarationRecord"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetVesselHistoryRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="imo" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+    <xs:element name="GetVesselHistoryResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="found" type="xs:boolean"/>
+                <xs:element minOccurs="0" name="code" type="xs:string"/>
+                <xs:element name="message" type="xs:string"/>
+                <xs:element minOccurs="0" name="vessel" type="tns:VesselRecord"/>
+                <xs:element maxOccurs="unbounded" minOccurs="0" name="declaration" type="tns:DeclarationRecord"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+</xs:schema>
+  </wsdl:types>
+  <wsdl:message name="ValidateCargoClearanceRequest">
+    <wsdl:part element="tns:ValidateCargoClearanceRequest" name="ValidateCargoClearanceRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="SubmitCustomsDeclarationRequest">
+    <wsdl:part element="tns:SubmitCustomsDeclarationRequest" name="SubmitCustomsDeclarationRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="RegisterVesselResponse">
+    <wsdl:part element="tns:RegisterVesselResponse" name="RegisterVesselResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="GetVesselHistoryResponse">
+    <wsdl:part element="tns:GetVesselHistoryResponse" name="GetVesselHistoryResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="SubmitCustomsDeclarationResponse">
+    <wsdl:part element="tns:SubmitCustomsDeclarationResponse" name="SubmitCustomsDeclarationResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="VerifyCustomsDeclarationRequest">
+    <wsdl:part element="tns:VerifyCustomsDeclarationRequest" name="VerifyCustomsDeclarationRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="GetVesselHistoryRequest">
+    <wsdl:part element="tns:GetVesselHistoryRequest" name="GetVesselHistoryRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="RegisterVesselRequest">
+    <wsdl:part element="tns:RegisterVesselRequest" name="RegisterVesselRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="VerifyCustomsDeclarationResponse">
+    <wsdl:part element="tns:VerifyCustomsDeclarationResponse" name="VerifyCustomsDeclarationResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="ValidateCargoClearanceResponse">
+    <wsdl:part element="tns:ValidateCargoClearanceResponse" name="ValidateCargoClearanceResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:portType name="DouanePort">
+    <wsdl:operation name="ValidateCargoClearance">
+      <wsdl:input message="tns:ValidateCargoClearanceRequest" name="ValidateCargoClearanceRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:ValidateCargoClearanceResponse" name="ValidateCargoClearanceResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SubmitCustomsDeclaration">
+      <wsdl:input message="tns:SubmitCustomsDeclarationRequest" name="SubmitCustomsDeclarationRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:SubmitCustomsDeclarationResponse" name="SubmitCustomsDeclarationResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="RegisterVessel">
+      <wsdl:input message="tns:RegisterVesselRequest" name="RegisterVesselRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:RegisterVesselResponse" name="RegisterVesselResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetVesselHistory">
+      <wsdl:input message="tns:GetVesselHistoryRequest" name="GetVesselHistoryRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:GetVesselHistoryResponse" name="GetVesselHistoryResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="VerifyCustomsDeclaration">
+      <wsdl:input message="tns:VerifyCustomsDeclarationRequest" name="VerifyCustomsDeclarationRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:VerifyCustomsDeclarationResponse" name="VerifyCustomsDeclarationResponse">
+    </wsdl:output>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="DouanePortSoap11" type="tns:DouanePort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="ValidateCargoClearance">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="ValidateCargoClearanceRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="ValidateCargoClearanceResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="SubmitCustomsDeclaration">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="SubmitCustomsDeclarationRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="SubmitCustomsDeclarationResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="RegisterVessel">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="RegisterVesselRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="RegisterVesselResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="GetVesselHistory">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="GetVesselHistoryRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="GetVesselHistoryResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="VerifyCustomsDeclaration">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="VerifyCustomsDeclarationRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="VerifyCustomsDeclarationResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="DouanePortService">
+    <wsdl:port binding="tns:DouanePortSoap11" name="DouanePortSoap11">
+      <soap:address location="http://localhost:9003/ws"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>
